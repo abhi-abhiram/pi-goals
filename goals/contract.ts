@@ -21,6 +21,7 @@ import { goalsPlugin } from "./plugin.ts";
 /** How many of each may be active at once: few enough to act on. */
 export const LIMITS = { week: 3, month: 2, books: 2, projects: 3 } as const;
 
+export const BoardView = goalsPlugin.view("board");
 export const GoalsApp = goalsPlugin.view("app");
 
 const Text = str({ min: 1, max: 200 });

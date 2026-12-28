@@ -1,40 +1,45 @@
-// The Goals app, to look at only (goals are set by telling an agent): the current goals and their progress, reading,
+// The board's page, to look at only (goals are set by telling an agent): the current goals and their progress, reading,
 // projects, and how past weeks and months ended.
 import { Button, Container, Heading, Meter, Stack, Text } from "@earendil-works/elanor-react";
-import { ErrorLine, useMessages } from "@earendil-works/pi-roam/v1/web";
-import { type ReactNode, useState } from "react";
+import { type ThingViewProps, useMessages } from "@earendil-works/pi-roam/v1/web";
+import { type ReactNode, useEffect, useState } from "react";
 import { DeviceNotifications } from "../push/contract.web.tsx";
 import { clock, nextPeriod, periodOf } from "./calendar.ts";
-import type { Board, Book, Goal } from "./contract.ts";
+import type { Board, BoardKind, Book, Goal } from "./contract.ts";
 import styles from "./goals.module.css";
 import { messages } from "./messages.ts";
 import { goalsOf, type Past, pagesToday, pastPeriods, undecided } from "./reminders.ts";
-import { useBoard, useNow } from "./use-board.ts";
+
+/** What the page reads. */
+export const BOARD_READ = ["board"] as const;
 
 /** Past weeks and months shown at first, and more at each press. */
 const PAST_STEP = 6;
 
-export function GoalsAppView() {
+export function BoardPage({ held }: ThingViewProps<typeof BoardKind, typeof BOARD_READ>) {
 	const { t } = useMessages(messages);
-	const hold = useBoard();
 	return (
 		<Container>
 			<Stack gap="large" align="stretch" className={styles.app}>
 				<Heading level={1} size={2}>
 					{t("title")}
 				</Heading>
-				{hold.kind === "ready" && (
-					<>
-						<DeviceNotifications when="off" />
-						<BoardScreen board={hold.held.data.board} />
-						<DeviceNotifications when="on" />
-					</>
-				)}
-				{hold.kind === "failed" && <ErrorLine text={hold.error} />}
-				{hold.kind === "unavailable" && <Text>{t("unavailable")}</Text>}
+				<DeviceNotifications when="off" />
+				<BoardScreen board={held.data.board} />
+				<DeviceNotifications when="on" />
 			</Stack>
 		</Container>
 	);
+}
+
+/** The time, by the minute: a page left open moves on to the next day and the review. */
+function useNow(): number {
+	const [now, setNow] = useState(() => Date.now());
+	useEffect(() => {
+		const timer = setInterval(() => setNow(Date.now()), 60_000);
+		return () => clearInterval(timer);
+	}, []);
+	return now;
 }
 
 function BoardScreen({ board }: { readonly board: Board }) {

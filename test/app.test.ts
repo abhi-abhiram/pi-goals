@@ -61,13 +61,20 @@ it("shows the goals set elsewhere, their progress, and how past weeks ended", as
 	assert.equal(await page.browser.evaluate("document.documentElement.scrollWidth <= innerWidth"), true);
 });
 
-it("opens from the sidebar", async () => {
-	const button = `[...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Goals")`;
+it("opens from the sidebar, which stays, on a desktop and a phone", async () => {
+	const goals = `[...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Goals")`;
+	const onPage = `document.querySelector("h1")?.textContent === "Goals"`;
 	await page.browser.size({ width: 1280, height: 800, phone: false });
 	await page.open("/?app=pi.coding.app");
-	await page.browser.wait(`${button} !== undefined`);
-	await page.browser.evaluate(`${button}.click()`);
-	await page.browser.wait(`document.querySelector("h1")?.textContent === "Goals"`);
+	await page.browser.wait(`${goals} !== undefined`);
+	await page.browser.evaluate(`${goals}.click()`);
+	await page.browser.wait(`${onPage} && ${goals}?.checkVisibility()`);
+	await shot("sidebar-desktop");
+	// As a notification opens it.
+	await page.browser.size({ width: 390, height: 844, phone: true });
+	await page.open("/?app=abhi.goals.app");
+	await page.browser.wait(onPage);
+	await shot("sidebar-phone");
 });
 
 it("sends a due reminder once a day", async () => {
