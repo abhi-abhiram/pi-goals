@@ -54,7 +54,7 @@ export default defineFacet((host) => {
 				test: async ({ id }, ctx) => {
 					const message = {
 						title: "🎉 You're all set",
-						body: "Notifications work on this device. See you at 8 tomorrow morning.",
+						body: "Notifications work on this device.",
 						picture: "morning",
 						path: "/",
 						tag: "push-test",
