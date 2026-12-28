@@ -61,6 +61,21 @@ it("shows the goals set elsewhere, their progress, and how past weeks ended", as
 	assert.equal(await page.browser.evaluate("document.documentElement.scrollWidth <= innerWidth"), true);
 });
 
+it("opens from the title bar on a phone and from the sidebar on a desktop", async () => {
+	const button = `[...document.querySelectorAll("button")].find((b) => (b.ariaLabel ?? b.textContent).trim() === "Goals")`;
+	for (const [name, viewport] of [
+		["phone", { width: 390, height: 844, phone: true }],
+		["desktop", { width: 1280, height: 800, phone: false }],
+	] as const) {
+		await page.browser.size(viewport);
+		await page.open("/?app=pi.coding.app");
+		await page.browser.wait(`${button} !== undefined`);
+		await shot(`open-${name}`);
+		await page.browser.evaluate(`${button}.click()`);
+		await page.browser.wait(`document.querySelector("h1")?.textContent === "Goals"`);
+	}
+});
+
 it("sends a due reminder once a day", async () => {
 	const { day } = clock(Date.now());
 	const morning = Date.parse(`${day}T08:00:00+05:30`);
