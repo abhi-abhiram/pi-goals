@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "abhi.goals",
+	"version": "0.1.0",
+	"title": "Goals",
+	"description": "Weekly and monthly goals, reading and projects on one screen, with a daily brief and a weekly review sent to your phone.",
+	"requires": ["abhi.push"]
+}

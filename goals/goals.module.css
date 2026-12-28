@@ -1,0 +1,20 @@
+/* The Goals app: one readable column on a phone and a desktop. */
+.app {
+	box-sizing: border-box;
+	inline-size: 100%;
+	max-inline-size: 640px;
+	margin-inline: auto;
+	padding-block: var(--semantic-dimension-space-padding-large);
+}
+
+.item {
+	overflow-wrap: anywhere;
+}
+
+.done {
+	text-decoration: line-through;
+}
+
+.quiet {
+	color: var(--semantic-color-text-secondary);
+}
