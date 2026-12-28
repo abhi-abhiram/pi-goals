@@ -5,7 +5,7 @@ import { answered, defineTool, getThingWith, thingTools } from "@earendil-works/
 import { clock, periodOf } from "./calendar.ts";
 import { Board, BoardId, BoardKind, boardMethods } from "./contract.ts";
 
-const BOARD_FROM = `\`board\` from ${agentTool(Workspace.name, "things")}({ kind: "abhi__goals__board" }), the one of its kind, at Pi`;
+const BOARD_FROM = `\`board\`: the \`thing\` of the row whose \`kind\` is "abhi__goals__board" in ${agentTool(Workspace.name, "things")}({})`;
 
 export default defineFacet((_host, self) => {
 	thingTools(self, BoardKind, {
