@@ -1,0 +1,51 @@
+// The goals plugin's texts people read.
+import { goalsPlugin } from "./plugin.ts";
+
+const plural = (n: number, noun: string): string => `${n} ${noun}${n === 1 ? "" : "s"}`;
+
+export const messages = goalsPlugin.messages({
+	en: {
+		title: "Goals",
+		tickRead: "Read",
+		tickWrite: "Change goals",
+		full: (limit: number) => `That's the limit of ${limit}. Finish, drop or remove one first.`,
+		gone: "That isn't on the board any more",
+		badDay: "That isn't a date",
+		pastEnd: (pages: number) => `The book has ${pages} pages`,
+		notOpen: "Only an unfinished goal can be carried over",
+		unavailable: "You don't have access to the goals on this Pi",
+		thisWeek: "This week",
+		nextWeek: "Next week",
+		thisMonth: "This month",
+		reading: "Reading",
+		projects: "Projects",
+		review: "Review",
+		reviewHint: "Decide on each unfinished goal. If it keeps slipping, make it smaller.",
+		slipped: (n: number) => `Carried over ${plural(n, "time")}. Make it smaller, or drop it?`,
+		noWeek: "Nothing yet. Pick up to 3.",
+		noMonth: "Nothing yet. Pick 1 or 2 bigger goals.",
+		addGoal: "Add a goal",
+		add: "Add",
+		save: "Save",
+		cancel: "Cancel",
+		edit: (what: string) => `Edit ${what}`,
+		done: "Done",
+		drop: "Drop",
+		carry: "Carry over",
+		shrink: "Make smaller",
+		remove: "Remove",
+		finished: "Finished",
+		addBook: "Add a book",
+		bookTitle: "Title",
+		bookPages: "Pages in total",
+		bookBy: "Finish by",
+		pageNow: "I'm on page",
+		update: "Update",
+		pace: (page: number, pages: number, today: number) =>
+			`Page ${page} of ${pages}. ${plural(today, "page")} a day to finish by`,
+		bookDone: "You've reached the last page.",
+		addProject: "Add a project",
+		projectName: "Project",
+		projectNext: "Next action",
+	},
+});
