@@ -1,0 +1,67 @@
+// This browser's push subscription: reading it, making it, dropping it. Page code only.
+import { WORKER_PATH, WORKER_SCOPE } from "./own.ts";
+
+export type PushSupport = "supported" | "blocked" | "unsupported";
+
+export function pushSupport(): PushSupport {
+	if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window))
+		return "unsupported";
+	return Notification.permission === "denied" ? "blocked" : "supported";
+}
+
+/** This browser's subscription, if it has one (`getRegistration` may answer Pi Roam's own worker). */
+async function subscription(): Promise<PushSubscription | null> {
+	const registration = await navigator.serviceWorker.getRegistration(WORKER_SCOPE);
+	if (registration === undefined || new URL(registration.scope).pathname !== WORKER_SCOPE) return null;
+	return registration.pushManager.getSubscription();
+}
+
+/** This device's id as the server names it (the SHA-256 of its push address), or `null` while it has none. */
+export async function thisDevice(): Promise<string | null> {
+	const current = await subscription();
+	if (current === null) return null;
+	const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(current.endpoint));
+	return [...new Uint8Array(hash)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+/** Asks for permission (call it from a press); whether it was given. */
+export const askPermission = async (): Promise<boolean> => (await Notification.requestPermission()) === "granted";
+
+/** Subscribes this browser with the server's `publicKey`. */
+export async function subscribeDevice(publicKey: string) {
+	const registration = await navigator.serviceWorker.register(WORKER_PATH, { scope: WORKER_SCOPE });
+	await activated(registration);
+	// A subscription made with another key can't be used by this server.
+	await (await registration.pushManager.getSubscription())?.unsubscribe();
+	const made = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: publicKey });
+	const { endpoint, keys } = made.toJSON();
+	if (endpoint === undefined || keys?.p256dh === undefined || keys.auth === undefined)
+		throw new Error("the browser gave an incomplete subscription");
+	return { endpoint, p256dh: keys.p256dh, auth: keys.auth, label: deviceLabel(navigator.userAgent) };
+}
+
+export async function unsubscribeDevice(): Promise<void> {
+	await (await subscription())?.unsubscribe();
+}
+
+/** Resolves once the registration's worker is active, which subscribing needs. */
+function activated(registration: ServiceWorkerRegistration): Promise<void> {
+	const worker = registration.active ?? registration.waiting ?? registration.installing;
+	if (worker === null || worker.state === "activated") return Promise.resolve();
+	return new Promise((resolve, reject) => {
+		worker.addEventListener("statechange", () => {
+			if (worker.state === "activated") resolve();
+			else if (worker.state === "redundant") reject(new Error("the notification worker didn't start"));
+		});
+	});
+}
+
+/** A short name for a device: "Android phone", "Mac". */
+export function deviceLabel(agent: string): string {
+	if (/android/i.test(agent)) return /mobile/i.test(agent) ? "Android phone" : "Android tablet";
+	if (/iphone/i.test(agent)) return "iPhone";
+	if (/ipad/i.test(agent)) return "iPad";
+	if (/mac os/i.test(agent)) return "Mac";
+	if (/windows/i.test(agent)) return "Windows PC";
+	return /linux/i.test(agent) ? "Linux PC" : "Browser";
+}
