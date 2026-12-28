@@ -5,7 +5,7 @@ import { idOf, PI_WORKSPACE, type WorkspaceId } from "@earendil-works/pi-roam/v1
 import { CodingApp } from "@earendil-works/pi-roam/v1/coding";
 import { TaskAltIcon, useLinks, useMessages, useThings, useWorkspace } from "@earendil-works/pi-roam/v1/web";
 import type { CodingRailSection } from "@earendil-works/pi-roam/v1/web/coding";
-import { useEffect } from "react";
+import { type ComponentProps, useEffect } from "react";
 import { BoardKind } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { goalsPlugin } from "./plugin.ts";
@@ -21,11 +21,12 @@ function useBoardTarget(workspace: WorkspaceId) {
 	return thing === undefined ? null : ({ kind: "thing", workspace, thing } as const);
 }
 
-function SidebarGoals({ root }: { readonly root: WorkspaceId }) {
+/** Only while the sidebar's things are hidden: shown, the board has a row of its own there, marked while it is open. */
+function SidebarGoals({ root, model }: ComponentProps<CodingRailSection["component"]>) {
 	const { t } = useMessages(messages);
 	const links = useLinks();
 	const target = useBoardTarget(root);
-	if (target === null || target === undefined) return null;
+	if (model.thingsShown !== "none" || target === null || target === undefined) return null;
 	return (
 		<Button hierarchy="tertiary" iconStart={<TaskAltIcon />} onClick={() => links.open(target)}>
 			{t("title")}

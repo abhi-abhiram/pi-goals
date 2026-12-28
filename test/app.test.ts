@@ -62,13 +62,15 @@ it("shows the goals set elsewhere, their progress, and how past weeks ended", as
 });
 
 it("opens from the sidebar, which stays, on a desktop and a phone", async () => {
-	const goals = `[...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Goals")`;
+	const goals = `[...document.querySelectorAll("button, a")].find((e) => e.textContent.trim() === "Goals")`;
 	const onPage = `document.querySelector("h1")?.textContent === "Goals"`;
 	await page.browser.size({ width: 1280, height: 800, phone: false });
 	await page.open("/?app=pi.coding.app");
 	await page.browser.wait(`${goals} !== undefined`);
 	await page.browser.evaluate(`${goals}.click()`);
 	await page.browser.wait(`${onPage} && ${goals}?.checkVisibility()`);
+	const named = `[...document.querySelectorAll("button, a")].filter((e) => e.textContent.trim() === "Goals").length`;
+	assert.equal(await page.browser.evaluate(named), 1, "once in the sidebar");
 	await shot("sidebar-desktop");
 	// As a notification opens it.
 	await page.browser.size({ width: 390, height: 844, phone: true });
