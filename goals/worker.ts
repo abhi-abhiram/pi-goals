@@ -1,0 +1,87 @@
+// The board's tools for a session's agents: read it, and one tool per change. Each opens the board for its call.
+import { agentTool, defineFacet, obj, str, Workspace } from "@earendil-works/pi-roam/v1";
+import { chord } from "@earendil-works/pi-roam/v1/worker";
+import { answered, defineTool, getThingWith, thingTools } from "@earendil-works/pi-roam/v1/worker/harness";
+import { clock, periodOf } from "./calendar.ts";
+import { Board, BoardId, BoardKind, boardMethods } from "./contract.ts";
+
+const BOARD_FROM = `\`board\` from ${agentTool(Workspace.name, "things")}({ kind: "abhi__goals__board" }), the one of its kind, at Pi`;
+
+export default defineFacet((_host, self) => {
+	thingTools(self, BoardKind, {
+		description:
+			"The person's goals: up to 3 a week and 2 a month, 2 books being read, 3 active projects. Change them only when asked.",
+		tools: () => [
+			read(),
+			change(
+				"addGoal",
+				"add_goal",
+				'Adds a goal to this week or month (`when: "current"`) or the next. Answers its id.',
+			),
+			change("editGoal", "edit_goal", "Rewords a goal, for example to make it smaller."),
+			change("setGoal", "set_goal", "Marks a goal done, dropped, or open again."),
+			change(
+				"carryGoal",
+				"carry_goal",
+				"Continues an open goal in the next week or month (the current one, for a goal of the past). Answers the new id.",
+			),
+			change(
+				"addBook",
+				"add_book",
+				"Adds a book being read, with its page count and the day (YYYY-MM-DD) to finish `by`.",
+			),
+			change("editBook", "edit_book", "Changes a book's title, page count and finish day."),
+			change("logPage", "log_page", "Sets the page the person is on in a book."),
+			change("removeBook", "remove_book", "Takes a finished or given-up book off the board."),
+			change("addProject", "add_project", "Adds an active project with its next action."),
+			change("setNext", "set_next", "Sets a project's next action, which marks it as worked on."),
+			change("removeProject", "remove_project", "Takes a finished or paused project off the board."),
+		],
+	});
+});
+
+function read() {
+	return defineTool({
+		name: "read",
+		description:
+			`Reads the goals board (${BOARD_FROM}): \`goals\` (also past ones), \`books\`, \`projects\`, and in India's time ` +
+			"`today`, this `week` (its Monday) and `month`, which a goal's `period` names.",
+		parameters: obj({ board: BoardId }),
+		structuredOutputSchema: obj({ board: Board, today: str(), week: str(), month: str() }),
+		replay: "safe",
+		execute: async ({ board }, _api, context) => {
+			const { day } = clock(Date.now());
+			return answered(
+				await chord(
+					async (ctx) => ({
+						board: (await getThingWith(BoardKind, board, "read", ctx)).board.value,
+						today: day,
+						week: periodOf("week", day),
+						month: periodOf("month", day),
+					}),
+					context,
+				),
+			);
+		},
+	});
+}
+
+type Changes = typeof boardMethods;
+
+/** The tool `name` for the board's method `member`: its arguments beside the board's id, its answer as `result`. */
+function change<M extends keyof Changes>(member: M, name: string, description: string) {
+	const { args, result } = boardMethods[member];
+	return defineTool({
+		name,
+		description: `${description} (${BOARD_FROM}.)`,
+		parameters: obj({ board: BoardId, change: args }),
+		structuredOutputSchema: obj({ result }),
+		execute: async ({ board, change }, _api, context) =>
+			answered({
+				result: await chord(async (ctx) => {
+					const write = await getThingWith(BoardKind, board, "write", ctx);
+					return write[member](change as never, ctx);
+				}, context),
+			}),
+	});
+}
