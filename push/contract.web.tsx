@@ -11,10 +11,10 @@ import { messages } from "./messages.ts";
 const READ = ["devices"] as const;
 
 /**
- * Turns notifications on or off for this device and sends a test. With `quiet` it draws nothing once they are on (a
- * page that only offers to turn them on).
+ * Turns notifications on or off for this device and sends a test. `when` limits it to a device they are off for (an
+ * offer to turn them on) or on for.
  */
-export function DeviceNotifications({ quiet = false }: { readonly quiet?: boolean }) {
+export function DeviceNotifications({ when = "always" }: { readonly when?: "always" | "off" | "on" }) {
 	const { t } = useMessages(messages);
 	const listed = useThings(PI_WORKSPACE, { kind: PushKind });
 	const row = listed.kind === "ready" ? listed.rows[0] : undefined;
@@ -25,6 +25,9 @@ export function DeviceNotifications({ quiet = false }: { readonly quiet?: boolea
 	const [own, setOwn] = useState<string | null>();
 	const [note, setNote] = useState<string>();
 	const support = pushSupport();
+	const known = held?.data.devices;
+	// Asked again when the server's devices change: another part of this page may have turned this one on or off.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: `known` is what asks again.
 	useEffect(() => {
 		if (support !== "supported") return;
 		let shown = true;
@@ -36,14 +39,15 @@ export function DeviceNotifications({ quiet = false }: { readonly quiet?: boolea
 		return () => {
 			shown = false;
 		};
-	}, [support]);
+	}, [support, known]);
 
 	const edit = held?.can.edit;
 	if (held === undefined || edit === undefined) return null;
-	if (support !== "supported") return quiet && support === "unsupported" ? null : <Text>{t(support)}</Text>;
+	if (support !== "supported")
+		return when === "on" || (when === "off" && support === "unsupported") ? null : <Text>{t(support)}</Text>;
 	if (own === undefined) return null;
 	const on = own !== null && held.data.devices.some((device) => device.id === own);
-	if (on && quiet) return null;
+	if (when !== "always" && on !== (when === "on")) return null;
 
 	const turnOn = async () => {
 		setNote(undefined);
