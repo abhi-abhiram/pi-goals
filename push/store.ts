@@ -10,6 +10,7 @@ import {
 	method,
 	nul,
 	obj,
+	opt,
 	type PiRoamPrincipal,
 	reportError,
 	str,
@@ -19,7 +20,8 @@ import {
 import { OneThing } from "@earendil-works/pi-roam/v1/server";
 import { Secrets, withSecret } from "@earendil-works/pi-roam/v1/server/secrets";
 import webPush from "web-push";
-import { Device, PushKind, PushMessage, SendResult, Subscription } from "./contract.ts";
+import { Delivery } from "./contract.server.ts";
+import { Device, PushKind, PushMessage, Subscription } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { pushPlugin } from "./plugin.ts";
 
@@ -55,8 +57,8 @@ export const PushStore = pushPlugin.local("store", {
 		publicKey: method(obj({}), str()),
 		subscribe: method(Subscription),
 		unsubscribe: method(obj({ id: str() })),
-		/** Sends to device `only`, or to all of them (`""`). */
-		deliver: method(obj({ message: PushMessage, only: str() }), SendResult),
+		/** Sends to the devices `only`, or to all of them without it. */
+		deliver: method(obj({ message: PushMessage, only: opt(arr(str())) }), Delivery),
 	},
 });
 
@@ -123,8 +125,9 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 			},
 			deliver: async ({ message, only }, ctx) => {
 				const { key, devices } = stored.value;
-				const targets = devices.filter((device) => only === "" || device.id === only);
-				if (key === null || targets.length === 0) return { devices: targets.length, sent: 0 };
+				const targets = devices.filter((device) => only === undefined || only.includes(device.id));
+				if (key === null || targets.length === 0)
+					return { devices: targets.length, sent: 0, failed: targets.map(({ id }) => id) };
 				const thing = owner.thing.value as ThingId;
 				return withSecret(
 					secrets,
@@ -146,23 +149,25 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 											timeout: TIMEOUT_MS,
 										},
 									);
-									return true;
+									return "sent";
 								} catch (error) {
 									const status = error instanceof webPush.WebPushError ? error.statusCode : undefined;
 									// The browser dropped the subscription: it never works again.
-									if (status === 404 || status === 410) await remove(id, ctx);
+									if (status === 404 || status === 410) {
+										await remove(id, ctx);
+										return "gone";
+									}
 									// Not the error itself: it carries the device's address.
-									else
-										reportError(
-											`push: a notification was not sent (${status ?? "no answer"})`,
-											undefined,
-											ctx,
-										);
-									return false;
+									reportError(`push: a notification was not sent (${status ?? "no answer"})`, undefined, ctx);
+									return "failed";
 								}
 							}),
 						);
-						return { devices: targets.length, sent: results.filter(Boolean).length };
+						return {
+							devices: targets.length,
+							sent: results.filter((result) => result === "sent").length,
+							failed: targets.filter((_, i) => results[i] === "failed").map(({ id }) => id),
+						};
 					},
 					ctx,
 				);

@@ -10,5 +10,7 @@ Another plugin of this repository sends with `PushSender` (`contract.server.ts`)
 
 ```ts
 const sender = await ctx.get(PushSender, {});
-await sender.send({ title: "Done", body: "The agent finished", path: "/", tag: "agent" }, ctx);
+const message = { title: "Done", body: "The agent finished", path: "/", tag: "agent" };
+const { failed } = await sender.send(message, ctx);
+if (failed.length > 0) await sender.resend({ message, devices: failed }, ctx); // later: only those that missed it
 ```

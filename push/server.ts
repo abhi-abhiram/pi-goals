@@ -34,7 +34,10 @@ export default defineFacet((host) => {
 	serveStore(host);
 	host.serve(PushSender, (_params, self) => {
 		const store = self.get(PushStore, {});
-		return { send: (message, ctx) => store.deliver({ message, only: "" }, ctx) };
+		return {
+			send: (message, ctx) => store.deliver({ message }, ctx),
+			resend: ({ message, devices }, ctx) => store.deliver({ message, only: devices }, ctx),
+		};
 	});
 	thingServer(host, PushKind, {
 		implement: ({ self }) => {
@@ -44,7 +47,10 @@ export default defineFacet((host) => {
 				publicKey: (args, ctx) => store.publicKey(args, ctx),
 				subscribe: (args, ctx) => store.subscribe(args, ctx),
 				unsubscribe: (args, ctx) => store.unsubscribe(args, ctx),
-				send: (message, ctx) => store.deliver({ message, only: "" }, ctx),
+				send: async (message, ctx) => {
+					const { devices, sent } = await store.deliver({ message }, ctx);
+					return { devices, sent };
+				},
 				test: async ({ id }, ctx) => {
 					const message = {
 						title: "🎉 You're all set",
@@ -53,7 +59,7 @@ export default defineFacet((host) => {
 						path: "/",
 						tag: "push-test",
 					} as const;
-					return (await store.deliver({ message, only: id }, ctx)).sent === 1;
+					return (await store.deliver({ message, only: [id] }, ctx)).sent === 1;
 				},
 			};
 		},
