@@ -19,8 +19,7 @@ import {
 import { OneThing } from "@earendil-works/pi-roam/v1/server";
 import { Secrets, withSecret } from "@earendil-works/pi-roam/v1/server/secrets";
 import webPush from "web-push";
-import { PushMessage, SendResult } from "./contract.server.ts";
-import { Device, PushKind, Subscription } from "./contract.ts";
+import { Device, PushKind, PushMessage, SendResult, Subscription } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { pushPlugin } from "./plugin.ts";
 

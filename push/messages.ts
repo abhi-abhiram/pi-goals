@@ -5,6 +5,7 @@ export const messages = pushPlugin.messages({
 	en: {
 		kindTitle: "Phone notifications",
 		tickRead: "Read",
+		tickSend: "Send notifications",
 		tickEdit: "Turn devices on and off",
 		badDevice: "This browser's push service isn't supported",
 		turnOn: "Turn on notifications",

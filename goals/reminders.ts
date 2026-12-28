@@ -78,13 +78,13 @@ export function brief(board: Board, now: number): { readonly title: string; read
 	const lines: string[] = [];
 	if (late > 0) lines.push(`${count(late, "unfinished goal")} to carry over or drop`);
 	if (week.length === 0) lines.push("No goals set for this week yet");
-	for (const goal of open) lines.push(`• ${lineOf(goal)}`);
+	for (const goal of open) lines.push(`🎯 ${lineOf(goal)}`);
 	if (day.endsWith("-01") && goalsOf(board, "month", periodOf("month", day)).length === 0)
 		lines.push("New month: set 1 or 2 goals for it");
 	for (const book of board.books) {
 		const pages = pagesToday(book, day);
 		if (pages > 0)
-			lines.push(`Read ${count(pages, "page")} of ${book.title}${book.by < day ? " (past its date)" : ""}`);
+			lines.push(`📖 Read ${count(pages, "page")} of ${book.title}${book.by < day ? " (past its date)" : ""}`);
 	}
 	// One project a day, in turn; one left alone for a week goes first.
 	const { projects } = board;
@@ -93,13 +93,13 @@ export function brief(board: Board, now: number): { readonly title: string; read
 	const project =
 		idle >= STALE_DAYS ? oldest : projects[daysBetween("2026-01-01", day) % Math.max(1, projects.length)];
 	if (project !== undefined)
-		lines.push(`${project.name}: ${project.next}${idle >= STALE_DAYS ? ` (untouched for ${idle} days)` : ""}`);
+		lines.push(`🛠️ ${project.name}: ${project.next}${idle >= STALE_DAYS ? ` (untouched for ${idle} days)` : ""}`);
 	const title =
 		week.length > 0 && open.length === 0
-			? "This week's goals are done"
+			? "🎉 This week's goals are done"
 			: open.length === 0
-				? "Good morning"
-				: `${count(open.length, "goal")} left this week`;
+				? "☀️ Good morning"
+				: `☀️ ${count(open.length, "goal")} left this week`;
 	return { title, body: lines.join("\n") };
 }
 
@@ -108,12 +108,13 @@ export function review(board: Board, now: number): { readonly title: string; rea
 	const { day } = clock(now);
 	const week = goalsOf(board, "week", periodOf("week", day));
 	const done = week.filter((goal) => goal.status === "done").length;
-	const lines = undecided(board, now).map((goal) => `• ${lineOf(goal)}`);
+	const lines = undecided(board, now).map((goal) => `🎯 ${lineOf(goal)}`);
 	// The month ends within the next week: its goals need a look too.
 	if (addDays(day, 7).slice(0, 7) !== day.slice(0, 7)) lines.push("The month is ending: look at its goals too");
 	lines.push("Tell Pi in a chat what to carry over, and next week's goals");
 	return {
-		title: week.length === 0 ? "Weekly review: plan next week" : `Weekly review: ${done} of ${week.length} done`,
+		title:
+			week.length === 0 ? "🌙 Weekly review: plan next week" : `🌙 Weekly review: ${done} of ${week.length} done`,
 		body: lines.join("\n"),
 	};
 }

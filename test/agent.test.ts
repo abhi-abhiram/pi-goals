@@ -71,3 +71,17 @@ it("lets a chat's agent set goals and report progress", async () => {
 	assert.deepEqual([board.books.length, board.books[0].page, board.books[0].pages], [1, 80, 304]);
 	assert.deepEqual([board.projects.length, board.projects[0].next], [1, "Publish"]);
 });
+
+it("lets a chat's agent send a notification", async () => {
+	const code = `
+		const { thing: devices } = (await tools.pi__things__workspace__things({})).find(({ kind }) => kind === "abhi__push__devices");
+		const message = { title: "Hi", body: "There", path: "/", tag: "hi", picture: "morning" };
+		return JSON.stringify(await tools.abhi__push__devices__send({ devices, message }));
+	`;
+	h.respond([
+		fauxAssistantMessage([fauxToolCall("codemode", { code })], { stopReason: "toolUse" }),
+		fauxAssistantMessage([fauxText("Sent.")]),
+	]);
+	await h.ask("Send me a notification.", context);
+	assert.ok(h.results()[0]!.text.includes('{"devices":0,"sent":0}'), h.results()[0]!.text);
+});

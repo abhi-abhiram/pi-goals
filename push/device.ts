@@ -13,6 +13,8 @@ export function pushSupport(): PushSupport {
 async function subscription(): Promise<PushSubscription | null> {
 	const registration = await navigator.serviceWorker.getRegistration(WORKER_SCOPE);
 	if (registration === undefined || new URL(registration.scope).pathname !== WORKER_SCOPE) return null;
+	// No page is in the worker's scope, so nothing else asks for its newer script soon.
+	void registration.update().catch(() => {});
 	return registration.pushManager.getSubscription();
 }
 

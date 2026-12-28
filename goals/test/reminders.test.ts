@@ -87,8 +87,8 @@ describe("the messages", () => {
 			},
 			now,
 		);
-		assert.equal(title, "1 goal left this week");
-		assert.equal(body, "• Run twice\nRead 2 pages of Dune\nPoster app: Fix export");
+		assert.equal(title, "☀️ 1 goal left this week");
+		assert.equal(body, "🎯 Run twice\n📖 Read 2 pages of Dune\n🛠️ Poster app: Fix export");
 	});
 	it("calls out a project left alone for a week", () => {
 		const now = ist("2026-12-24", "08:00");
@@ -99,7 +99,7 @@ describe("the messages", () => {
 	it("counts the week in the review", () => {
 		const board = { ...EMPTY, goals: [goal({}), goal({ id: "h", status: "done" })] };
 		const { title, body } = review(board, ist("2026-12-27", "17:00"));
-		assert.equal(title, "Weekly review: 1 of 2 done");
+		assert.equal(title, "🌙 Weekly review: 1 of 2 done");
 		assert.match(body, /Run twice/);
 	});
 });

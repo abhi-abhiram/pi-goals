@@ -70,7 +70,13 @@ export async function remind(now: number, ctx: Ctx<PiRoamPrincipal>): Promise<bo
 		const sender = await ctx.get(PushSender, {});
 		try {
 			const { devices, sent } = await sender.send(
-				{ title, body: body.slice(0, BODY_MAX), path: `/?app=${GoalsApp}`, tag: `goals-${kind}` },
+				{
+					title,
+					body: body.slice(0, BODY_MAX),
+					path: `/?app=${GoalsApp}`,
+					tag: `goals-${kind}`,
+					picture: kind === "brief" ? "morning" : "evening",
+				},
 				ctx,
 			);
 			if (devices > 0 && sent === 0) return false;
