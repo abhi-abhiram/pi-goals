@@ -25,8 +25,8 @@ const KEEP_DAYS = 400;
 const SentDays = obj({ brief: str(), review: str() });
 
 const Stored = goalsPlugin.document("board", {
-	version: 2,
-	// Version 1's goals had no `progress`, which is optional.
+	version: 3,
+	// Version 1's goals had no `progress` and version 2's no `from`; both are optional.
 	migrate: (old) => old as { board: Board; sent: { brief: string; review: string } },
 	schema: obj({ board: Board, sent: SentDays }),
 	persist: true,
@@ -58,6 +58,19 @@ function found<T extends { readonly id: string }>(items: readonly T[], id: strin
 	if (item === undefined)
 		throw invalid("args", `goals: nothing has the id ${id}`, { message: messages.message("gone") });
 	return item;
+}
+
+/**
+ * Takes back the goal that continues the carried `goal`, which is about to change: left there, it would be on the board
+ * twice. Refused once that one is no longer as it was carried, or isn't known (carried before goals had `from`).
+ */
+function takeBack(board: Board, goal: Goal): void {
+	const next = board.goals.find(({ from }) => from === goal.id);
+	if (next?.status !== "open" || next.progress?.done !== goal.progress?.done)
+		throw invalid("args", `goals: goal ${goal.id} was carried over; change the goal that continues it`, {
+			message: messages.message("movedOn"),
+		});
+	board.goals = board.goals.filter(({ id }) => id !== next.id);
 }
 
 /** Refuses one more goal in `period` once it has its limit. */
@@ -112,7 +125,8 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					// A dropped or carried goal taken back needs its place again.
 					if (status !== "dropped" && (goal.status === "dropped" || goal.status === "carried"))
 						checkRoom(board, goal.kind, goal.period);
-					goal.status = status;
+					if (goal.status === "carried") takeBack(board, goal);
+					found(board.goals, id).status = status;
 					return null;
 				}, ctx),
 			setProgress: ({ id, progress }, ctx) =>
@@ -145,6 +159,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 						text: goal.text,
 						status: "open",
 						slips: goal.slips + 1,
+						from: goal.id,
 						...(goal.progress === undefined ? {} : { progress: { ...goal.progress } }),
 					});
 					return next;

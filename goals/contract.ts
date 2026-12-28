@@ -35,7 +35,10 @@ export const GoalStatus = union([lit("open"), lit("done"), lit("dropped"), lit("
 /** How far a goal that is counted has come: 1 of 2 runs. */
 export const Progress = obj({ done: int({ min: 0, max: 100_000 }), of: int({ min: 1, max: 100_000 }) });
 
-/** `period`: the week's Monday or the month (`calendar.ts`); `slips`: how often it was carried over. */
+/**
+ * `period`: the week's Monday or the month (`calendar.ts`); `slips`: how often it was carried over; `from`: the goal it
+ * continues.
+ */
 export const Goal = obj({
 	id: str(),
 	kind: GoalKindName,
@@ -44,6 +47,7 @@ export const Goal = obj({
 	status: GoalStatus,
 	slips: int(),
 	progress: opt(Progress),
+	from: opt(str()),
 });
 export type Goal = Static<typeof Goal>;
 
@@ -72,6 +76,7 @@ export const boardMethods = {
 		str(),
 	),
 	editGoal: method(obj({ id: str(), text: Text })),
+	/** On a carried goal it takes the later one back, and is refused once that one has moved on. */
 	setGoal: method(obj({ id: str(), status: union([lit("open"), lit("done"), lit("dropped")]) })),
 	/** Sets how far a counted goal has come: at its end it is done, short of it open. */
 	setProgress: method(obj({ id: str(), progress: Progress })),

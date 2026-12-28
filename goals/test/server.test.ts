@@ -93,6 +93,35 @@ it("finishes a counted goal at its end, and opens it again short of it", async (
 	});
 });
 
+it("takes the later goal back when a carried one changes, so it is never there twice", async () => {
+	const ann = await k.person("Ann");
+	const board = await k.thingIn(k.pi);
+	await k.role(k.pi, board, { kind: "person", person: ann.person }, "participant");
+	await k.holding(ann, k.pi, board, async (ref, ctx) => {
+		const id = await ref.addGoal!({ kind: "week", when: "current", text: "Run twice", of: 2 }, ctx);
+		const goals = (...expected: string[]) =>
+			until(
+				ref.board!,
+				({ goals }) => goals.map(({ status }) => status).join() === expected.join(),
+				within(`the goals ${expected}`, ctx),
+			);
+		await ref.carryGoal!({ id }, ctx);
+		await goals("carried", "open");
+		await ref.setGoal!({ id, status: "done" }, ctx);
+		await goals("done");
+		await ref.setGoal!({ id, status: "open" }, ctx);
+		const next = await ref.carryGoal!({ id }, ctx);
+		await goals("carried", "open");
+		// Worked on since: its progress is not thrown away.
+		await ref.setProgress!({ id: next, progress: { done: 1, of: 2 } }, ctx);
+		await refused(ref.setGoal!({ id, status: "done" }, ctx), "invalid", "movedOn");
+		await refused(ref.setGoal!({ id, status: "dropped" }, ctx), "invalid", "movedOn");
+		await ref.carryGoal!({ id: next }, ctx);
+		await refused(ref.setGoal!({ id, status: "open" }, ctx), "invalid", "movedOn");
+		await goals("carried", "carried", "open");
+	});
+});
+
 it("tries a reminder again on the devices that missed it, and only then marks the day", async () => {
 	const morning = Date.parse("2026-12-28T08:00:00+05:30");
 	const calls: (readonly string[] | "all")[] = [];

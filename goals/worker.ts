@@ -19,7 +19,11 @@ export default defineFacet((_host, self) => {
 				'Adds a goal to this week or month (`when: "current"`) or the next; `of` for one that is counted ("run twice": 2). Answers its id.',
 			),
 			change("editGoal", "edit-goal", "Rewords a goal, for example to make it smaller."),
-			change("setGoal", "set-goal", "Marks a goal done, dropped, or open again."),
+			change(
+				"setGoal",
+				"set-goal",
+				"Marks a goal done, dropped, or open again. On a carried goal this also removes the later one, unless that has moved on.",
+			),
 			change(
 				"setProgress",
 				"set-progress",
