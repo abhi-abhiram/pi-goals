@@ -1,16 +1,59 @@
-// Days, weeks and months in India (UTC+5:30, no daylight saving), wherever the server or the phone is. A day is
-// `2026-12-28`, a week its Monday's day, a month `2026-12`.
+// Days, weeks and months in the board's time zone, wherever the server or the phone is. A day is `2026-12-28`, a week
+// its Monday's day, a month `2026-12`.
 
-const OFFSET_MS = 5.5 * 60 * 60 * 1000;
 export const DAY_MS = 24 * 60 * 60 * 1000;
 
 export type GoalKind = "week" | "month";
 
-/** The clock in India at `now`: its day, its weekday (0: Sunday) and its hour. */
-export function clock(now: number): { readonly day: string; readonly weekday: number; readonly hour: number } {
-	const local = new Date(now + OFFSET_MS);
-	return { day: local.toISOString().slice(0, 10), weekday: local.getUTCDay(), hour: local.getUTCHours() };
+/** The time zone of this process: the server's there, the reader's on a page. */
+export const ownZone = (): string => new Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+const formats = new Map<string, Intl.DateTimeFormat>();
+
+/** The date and time parts in `zone`; throws a `RangeError` for a zone that isn't one. */
+function formatOf(zone: string): Intl.DateTimeFormat {
+	let format = formats.get(zone);
+	if (format === undefined) {
+		format = new Intl.DateTimeFormat("en-US", {
+			timeZone: zone,
+			hourCycle: "h23",
+			year: "numeric",
+			month: "2-digit",
+			day: "2-digit",
+			hour: "2-digit",
+			minute: "2-digit",
+		});
+		formats.set(zone, format);
+	}
+	return format;
 }
+
+/** Whether `zone` is a time zone: `Europe/Paris`, `UTC`. */
+export function isZone(zone: string): boolean {
+	try {
+		formatOf(zone);
+		return true;
+	} catch {
+		return false;
+	}
+}
+
+/** The clock in `zone` at `now`: its day, its weekday (0: Sunday) and the minutes since midnight. */
+export function clock(
+	now: number,
+	zone: string,
+): { readonly day: string; readonly weekday: number; readonly minute: number } {
+	const parts = Object.fromEntries(
+		formatOf(zone)
+			.formatToParts(now)
+			.map(({ type, value }) => [type, value]),
+	);
+	const day = `${parts.year}-${parts.month}-${parts.day}`;
+	return { day, weekday: new Date(at(day)).getUTCDay(), minute: Number(parts.hour) * 60 + Number(parts.minute) };
+}
+
+/** The minutes since midnight of `08:30`. */
+export const minuteOf = (time: string): number => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
 
 const at = (day: string): number => Date.parse(`${day}T00:00:00Z`);
 

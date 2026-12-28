@@ -1,17 +1,17 @@
 // The board's page, to look at only (goals are set by telling an agent): the current goals and their progress, reading,
 // projects, and how past weeks and months ended.
 import { Button, Container, Heading, Meter, Stack, Text } from "@earendil-works/elanor-react";
-import { type ThingViewProps, useMessages } from "@earendil-works/pi-roam/v1/web";
+import { ErrorLine, type ThingViewProps, useAction, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { type ReactNode, useEffect, useState } from "react";
 import { DeviceNotifications } from "../push/contract.web.tsx";
-import { clock, nextPeriod, periodOf } from "./calendar.ts";
-import type { Board, BoardKind, Book, Goal } from "./contract.ts";
+import { clock, nextPeriod, ownZone, periodOf } from "./calendar.ts";
+import type { Board, BoardKind, Book, Goal, Schedule } from "./contract.ts";
 import styles from "./goals.module.css";
 import { messages } from "./messages.ts";
 import { goalsOf, type Past, pagesToday, pastPeriods, undecided } from "./reminders.ts";
 
 /** What the page reads. */
-export const BOARD_READ = ["board"] as const;
+export const BOARD_READ = ["board", "schedule"] as const;
 
 /** Past weeks and months shown at first, and more at each press. */
 const PAST_STEP = 6;
@@ -25,10 +25,36 @@ export function BoardPage({ held }: ThingViewProps<typeof BoardKind, typeof BOAR
 					{t("title")}
 				</Heading>
 				<DeviceNotifications when="off" />
-				<BoardScreen board={held.data.board} />
+				<ZoneOffer held={held} />
+				<BoardScreen board={held.data.board} schedule={held.data.schedule} />
 				<DeviceNotifications when="on" />
 			</Stack>
 		</Container>
+	);
+}
+
+/** While no time zone was chosen and the server's isn't the reader's: an offer to use theirs. */
+export function ZoneOffer({ held }: Pick<ThingViewProps<typeof BoardKind, typeof BOARD_READ>, "held">) {
+	const { t } = useMessages(messages);
+	const action = useAction(held);
+	const { timeZone, chosen } = held.data.schedule;
+	const write = held.can.write;
+	const own = ownZone();
+	if (chosen || own === timeZone || write === undefined) return null;
+	return (
+		<Stack gap="small">
+			<Text>{t("zoneOffer", timeZone)}</Text>
+			<div>
+				<Button
+					hierarchy="secondary"
+					pending={action.pending}
+					onClick={() => action.run((ctx) => write.setSchedule({ timeZone: own }, ctx))}
+				>
+					{t("useZone", own)}
+				</Button>
+			</div>
+			<ErrorLine text={action.error} />
+		</Stack>
 	);
 }
 
@@ -42,14 +68,14 @@ function useNow(): number {
 	return now;
 }
 
-function BoardScreen({ board }: { readonly board: Board }) {
+function BoardScreen({ board, schedule }: { readonly board: Board; readonly schedule: Schedule }) {
 	const { t } = useMessages(messages);
 	const now = useNow();
-	const { day } = clock(now);
+	const { day } = clock(now, schedule.timeZone);
 	const week = periodOf("week", day);
 	const { goals, books, projects } = board;
 	if (goals.length + books.length + projects.length === 0) return <Text className={styles.quiet}>{t("nothing")}</Text>;
-	const late = undecided(board, now).filter((goal) => goal.period < periodOf(goal.kind, day));
+	const late = undecided(board, now, schedule).filter((goal) => goal.period < periodOf(goal.kind, day));
 	return (
 		<>
 			{late.length > 0 && (

@@ -2,6 +2,7 @@
 // Viewer; Write for a Participant, which a session's agents are, so "add this to my goals" works in any session.
 import {
 	arr,
+	bool,
 	EpochMs,
 	type IdOf,
 	int,
@@ -62,6 +63,17 @@ export type Project = Static<typeof Project>;
 export const Board = obj({ goals: arr(Goal), books: arr(Book), projects: arr(Project) });
 export type Board = Static<typeof Board>;
 
+/** A time of day: `08:30`. */
+const Time = str({ pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$" });
+/** 0: Sunday. */
+const Weekday = int({ min: 0, max: 6 });
+export const Brief = obj({ on: bool(), at: Time });
+export const Review = obj({ on: bool(), day: Weekday, at: Time });
+
+/** When reminders go out. `timeZone` also decides when a day, a week and a month start; `chosen`: else the server's. */
+export const Schedule = obj({ timeZone: str(), chosen: bool(), brief: Brief, review: Review });
+export type Schedule = Static<typeof Schedule>;
+
 const Id = obj({ id: str() });
 
 export const boardMethods = {
@@ -90,16 +102,24 @@ export const boardMethods = {
 	/** Sets the next action, which marks the project as worked on. */
 	setNext: method(obj({ id: str(), next: Text })),
 	removeProject: method(Id),
+	/** Changes what it names of the schedule, and leaves the rest. */
+	setSchedule: method(
+		obj({
+			timeZone: opt(str({ min: 1, max: 64 })),
+			brief: opt(obj({ on: opt(bool()), at: opt(Time) })),
+			review: opt(obj({ on: opt(bool()), day: opt(Weekday), at: opt(Time) })),
+		}),
+	),
 };
 
 export const BoardKind = goalsPlugin.thing("board", {
 	version: 1,
 	seed: { name: "Goals", input: {} },
 	input: obj({}),
-	state: { board: Board },
+	state: { board: Board, schedule: Schedule },
 	methods: boardMethods,
 	ticks: {
-		read: { label: messages.message("tickRead"), gives: ["board"], atLeast: viewer },
+		read: { label: messages.message("tickRead"), gives: ["board", "schedule"], atLeast: viewer },
 		write: {
 			label: messages.message("tickWrite"),
 			gives: [
@@ -116,6 +136,7 @@ export const BoardKind = goalsPlugin.thing("board", {
 				"addProject",
 				"setNext",
 				"removeProject",
+				"setSchedule",
 			],
 			atLeast: participant,
 		},

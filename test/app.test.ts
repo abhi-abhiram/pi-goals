@@ -35,10 +35,10 @@ it("shows the goals set elsewhere, their progress, and how past weeks ended", as
 	await shows("Tell Pi in any chat");
 	await page.server.host.root(async (ctx) => {
 		const store = await ctx.get(GoalsStore, {});
-		await store.addGoal({ kind: "month", when: "current", text: "Launch the poster app" }, ctx);
+		await store.addGoal({ kind: "month", when: "current", text: "Launch the new site" }, ctx);
 		const run = await store.addGoal({ kind: "week", when: "current", text: "Run twice", of: 2 }, ctx);
 		await store.setProgress({ id: run, progress: { done: 1, of: 2 } }, ctx);
-		const ship = await store.addGoal({ kind: "week", when: "current", text: "Fix the poster export" }, ctx);
+		const ship = await store.addGoal({ kind: "week", when: "current", text: "Fix the signup form" }, ctx);
 		await store.setGoal({ id: ship, status: "done" }, ctx);
 		const book = await store.addBook({ title: "Deep Work", pages: 300, by: "2099-01-31" }, ctx);
 		await store.logPage({ id: book, page: 80 }, ctx);
@@ -80,14 +80,15 @@ it("opens from the sidebar, which stays, on a desktop and a phone", async () => 
 });
 
 it("sends a due reminder once a day", async () => {
-	const { day } = clock(Date.now());
-	const morning = Date.parse(`${day}T08:00:00+05:30`);
+	const { day } = clock(Date.now(), "UTC");
+	const morning = Date.parse(`${day}T08:00:00Z`);
 	await page.server.host.root(async (ctx) => {
 		const store = await ctx.get(GoalsStore, {});
+		await store.setSchedule({ timeZone: "UTC" }, ctx);
 		await store.markSent({ kind: "brief", day: "" }, ctx);
 		assert.equal(await remind(morning, new Map(), ctx), true);
 		await until(store.sent, ({ brief }) => brief === day, within("the day marked", ctx));
-		assert.equal(due(morning + 60_000, store.sent.value), undefined);
+		assert.equal(due(morning + 60_000, store.sent.value, store.schedule.value), undefined);
 		store.release();
 	}, context);
 });

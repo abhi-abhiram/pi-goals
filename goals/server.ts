@@ -31,6 +31,7 @@ export default defineFacet((host) => {
 			const store = self.get(GoalsStore, {});
 			return {
 				board: () => store.board,
+				schedule: () => store.schedule,
 				addGoal: (args, ctx) => store.addGoal(args, ctx),
 				editGoal: (args, ctx) => store.editGoal(args, ctx),
 				setGoal: (args, ctx) => store.setGoal(args, ctx),
@@ -43,6 +44,7 @@ export default defineFacet((host) => {
 				addProject: (args, ctx) => store.addProject(args, ctx),
 				setNext: (args, ctx) => store.setNext(args, ctx),
 				removeProject: (args, ctx) => store.removeProject(args, ctx),
+				setSchedule: (args, ctx) => store.setSchedule(args, ctx),
 			};
 		},
 	});
@@ -69,10 +71,11 @@ export default defineFacet((host) => {
 export async function remind(now: number, missed: Missed, ctx: Ctx<PiRoamPrincipal>): Promise<boolean> {
 	const store = await ctx.get(GoalsStore, {});
 	try {
-		const kind = due(now, store.sent.value);
+		const schedule = store.schedule.value;
+		const kind = due(now, store.sent.value, schedule);
 		if (kind === undefined) return true;
-		const { day } = clock(now);
-		const { title, body } = (kind === "brief" ? brief : review)(store.board.value, now);
+		const { day } = clock(now, schedule.timeZone);
+		const { title, body } = (kind === "brief" ? brief : review)(store.board.value, now, schedule);
 		const sender = await ctx.get(PushSender, {});
 		try {
 			const message = {
@@ -95,7 +98,7 @@ export async function remind(now: number, missed: Missed, ctx: Ctx<PiRoamPrincip
 		} finally {
 			sender.release();
 		}
-		// With no device on it counts as sent: turning one on at 9 shouldn't bring the 8 AM message.
+		// With no device on it counts as sent: turning one on later shouldn't bring that day's message.
 		await store.markSent({ kind, day }, ctx);
 		return true;
 	} finally {

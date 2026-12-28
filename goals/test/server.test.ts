@@ -4,7 +4,7 @@ import { afterEach, beforeEach, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/pi-roam/v1";
 import { type KindServer, kindServer, refused, within } from "@earendil-works/pi-roam/v1/testing";
-import { clock, nextPeriod, periodOf } from "../calendar.ts";
+import { clock, nextPeriod, ownZone, periodOf } from "../calendar.ts";
 import { BoardKind } from "../contract.ts";
 import { goalsPlugin } from "../plugin.ts";
 import goalsServer, { type Missed, remind } from "../server.ts";
@@ -18,7 +18,7 @@ beforeEach(async () => {
 });
 afterEach(() => k.close());
 
-const week = () => periodOf("week", clock(Date.now()).day);
+const week = () => periodOf("week", clock(Date.now(), ownZone()).day);
 
 it("lets a Participant change the board, not a Viewer", async () => {
 	const ann = await k.person("Ann");
@@ -123,7 +123,7 @@ it("takes the later goal back when a carried one changes, so it is never there t
 });
 
 it("tries a reminder again on the devices that missed it, and only then marks the day", async () => {
-	const morning = Date.parse("2026-12-28T08:00:00+05:30");
+	const morning = Date.parse("2026-12-28T08:00:00Z");
 	const calls: (readonly string[] | "all")[] = [];
 	const marked: unknown[] = [];
 	const failing = [["phone"], ["phone"], []];
@@ -134,6 +134,9 @@ it("tries a reminder again on the devices that missed it, and only then marks th
 	const store = {
 		sent: { value: { brief: "", review: "" } },
 		board: { value: { goals: [], books: [], projects: [] } },
+		schedule: {
+			value: { timeZone: "UTC", brief: { on: true, at: "08:00" }, review: { on: true, day: 0, at: "17:00" } },
+		},
 		markSent: async (args: unknown) => marked.push(args),
 		release() {},
 	};
@@ -151,4 +154,25 @@ it("tries a reminder again on the devices that missed it, and only then marks th
 	assert.deepEqual(calls, ["all", ["phone"], ["phone"]]);
 	assert.deepEqual(marked, [{ kind: "brief", day: "2026-12-28" }]);
 	assert.equal(missed.size, 0);
+});
+
+it("starts on the server's time zone, and changes only what a schedule change names", async () => {
+	const ann = await k.person("Ann");
+	const board = await k.thingIn(k.pi);
+	await k.role(k.pi, board, { kind: "person", person: ann.person }, "participant");
+	await k.holding(ann, k.pi, board, async (ref, ctx) => {
+		const brief = { on: true, at: "08:00" };
+		const review = { on: true, day: 0, at: "17:00" };
+		assert.deepEqual(ref.schedule!.value, { timeZone: ownZone(), chosen: false, brief, review });
+		await ref.setSchedule!({ timeZone: "Europe/Paris", review: { day: 5 } }, ctx);
+		await until(ref.schedule!, ({ chosen }) => chosen, within("the time zone", ctx));
+		assert.deepEqual(ref.schedule!.value, {
+			timeZone: "Europe/Paris",
+			chosen: true,
+			brief,
+			review: { ...review, day: 5 },
+		});
+		await refused(ref.setSchedule!({ timeZone: "Mars/Base" }, ctx), "invalid", "badZone");
+		await refused(ref.setSchedule!({ brief: { at: "25:00" } }, ctx), "invalid");
+	});
 });

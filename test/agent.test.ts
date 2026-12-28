@@ -48,6 +48,7 @@ const CODE = `
 	await on("remove_project", { id: gone });
 	const read = await on("add_book", { title: "Read", pages: 1, by: "2099-01-31" });
 	await on("remove_book", { id: read });
+	await on("set_schedule", { timeZone: "Europe/Paris", brief: { at: "07:15" } });
 	return JSON.stringify((await tools.abhi__goals__board__read({ board })).board);
 `;
 

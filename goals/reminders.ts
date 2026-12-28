@@ -1,29 +1,29 @@
 // What the reminders say and when they are due, from the board and the time alone.
-import { addDays, clock, DAY_MS, daysBetween, periodOf } from "./calendar.ts";
-import type { Board, Book, Goal } from "./contract.ts";
+import { addDays, clock, DAY_MS, daysBetween, minuteOf, periodOf } from "./calendar.ts";
+import type { Board, Book, Goal, Schedule } from "./contract.ts";
 
 /** The day each reminder was last sent (`""`: never). */
 export type Sent = { readonly brief: string; readonly review: string };
 export type ReminderKind = keyof Sent;
 
-/** Daily from 8 AM, sent late until noon; Sundays from 5 PM, sent late until 10 PM. */
-const BRIEF = { from: 8, until: 12 };
-export const REVIEW = { weekday: 0, from: 17, until: 22 };
+/** How many minutes late a reminder is still sent, on its own day: the Pi may have been off. */
+const LATE = { brief: 4 * 60, review: 5 * 60 };
 /** A project untouched this long is called out. */
 const STALE_DAYS = 7;
 
 /** The reminder due at `now`, if one is. */
-export function due(now: number, sent: Sent): ReminderKind | undefined {
-	const { day, weekday, hour } = clock(now);
-	if (hour >= BRIEF.from && hour < BRIEF.until && sent.brief !== day) return "brief";
-	if (weekday === REVIEW.weekday && hour >= REVIEW.from && hour < REVIEW.until && sent.review !== day) return "review";
+export function due(now: number, sent: Sent, { timeZone, brief, review }: Schedule): ReminderKind | undefined {
+	const { day, weekday, minute } = clock(now, timeZone);
+	const within = (at: string, late: number) => minute >= minuteOf(at) && minute < minuteOf(at) + late;
+	if (brief.on && sent.brief !== day && within(brief.at, LATE.brief)) return "brief";
+	if (review.on && weekday === review.day && sent.review !== day && within(review.at, LATE.review)) return "review";
 	return undefined;
 }
 
-/** Whether the week's review is open: Sunday from 5 PM. */
-export function reviewing(now: number): boolean {
-	const { weekday, hour } = clock(now);
-	return weekday === REVIEW.weekday && hour >= REVIEW.from;
+/** Whether the week's review is open: on its day, from its time. */
+export function reviewing(now: number, { timeZone, review }: Schedule): boolean {
+	const { weekday, minute } = clock(now, timeZone);
+	return review.on && weekday === review.day && minute >= minuteOf(review.at);
 }
 
 /** The goals of `period` still being kept: not dropped, nor continued in a later period. */
@@ -33,9 +33,9 @@ export const goalsOf = (board: Board, kind: Goal["kind"], period: string): reado
 	);
 
 /** Open goals to decide on: those of past weeks and months, and this week's while it is reviewed. */
-export function undecided(board: Board, now: number): readonly Goal[] {
-	const { day } = clock(now);
-	const open = reviewing(now);
+export function undecided(board: Board, now: number, schedule: Schedule): readonly Goal[] {
+	const { day } = clock(now, schedule.timeZone);
+	const open = reviewing(now, schedule);
 	return board.goals.filter((goal) => {
 		if (goal.status !== "open") return false;
 		const current = periodOf(goal.kind, day);
@@ -69,12 +69,15 @@ export function pastPeriods(board: Board, day: string): readonly Past[] {
 	return [...past.values()].sort((a, b) => (a.period < b.period ? 1 : -1));
 }
 
-/** The 8 AM message. */
-export function brief(board: Board, now: number): { readonly title: string; readonly body: string } {
-	const { day } = clock(now);
+/** What a reminder says. */
+type Message = { readonly title: string; readonly body: string };
+
+/** The daily message. */
+export function brief(board: Board, now: number, schedule: Schedule): Message {
+	const { day } = clock(now, schedule.timeZone);
 	const week = goalsOf(board, "week", periodOf("week", day));
 	const open = week.filter((goal) => goal.status === "open");
-	const late = undecided(board, now).length;
+	const late = undecided(board, now, schedule).length;
 	const lines: string[] = [];
 	if (late > 0) lines.push(`${count(late, "unfinished goal")} to carry over or drop`);
 	if (week.length === 0) lines.push("No goals set for this week yet");
@@ -98,17 +101,17 @@ export function brief(board: Board, now: number): { readonly title: string; read
 		week.length > 0 && open.length === 0
 			? "🎉 This week's goals are done"
 			: open.length === 0
-				? "☀️ Good morning"
+				? "☀️ Your goals today"
 				: `☀️ ${count(open.length, "goal")} left this week`;
 	return { title, body: lines.join("\n") };
 }
 
-/** The Sunday message. */
-export function review(board: Board, now: number): { readonly title: string; readonly body: string } {
-	const { day } = clock(now);
+/** The weekly message. */
+export function review(board: Board, now: number, schedule: Schedule): Message {
+	const { day } = clock(now, schedule.timeZone);
 	const week = goalsOf(board, "week", periodOf("week", day));
 	const done = week.filter((goal) => goal.status === "done").length;
-	const lines = undecided(board, now).map((goal) => `🎯 ${lineOf(goal)}`);
+	const lines = undecided(board, now, schedule).map((goal) => `🎯 ${lineOf(goal)}`);
 	// The month ends within the next week: its goals need a look too.
 	if (addDays(day, 7).slice(0, 7) !== day.slice(0, 7)) lines.push("The month is ending: look at its goals too");
 	lines.push("Tell Pi in a chat what to carry over, and next week's goals");

@@ -13,8 +13,8 @@ import {
 	union,
 	uuidv7,
 } from "@earendil-works/pi-roam/v1";
-import { addDays, clock, isDay, nextPeriod, periodOf } from "./calendar.ts";
-import { Board, boardMethods, type Goal, LIMITS } from "./contract.ts";
+import { addDays, clock, isDay, isZone, nextPeriod, ownZone, periodOf } from "./calendar.ts";
+import { Board, Brief, boardMethods, type Goal, LIMITS, Review, Schedule } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { goalsPlugin } from "./plugin.ts";
 import { goalsOf } from "./reminders.ts";
@@ -24,14 +24,29 @@ const KEEP_DAYS = 400;
 
 const SentDays = obj({ brief: str(), review: str() });
 
+/** `timeZone`: `""` until someone chose one. */
+const StoredSchedule = obj({ timeZone: str(), brief: Brief, review: Review });
+const DEFAULT_SCHEDULE = {
+	timeZone: "",
+	brief: { on: true, at: "08:00" },
+	review: { on: true, day: 0, at: "17:00" },
+};
+
 const Stored = goalsPlugin.document("board", {
-	version: 3,
-	// Version 1's goals had no `progress` and version 2's no `from`; both are optional.
-	migrate: (old) => old as { board: Board; sent: { brief: string; review: string } },
-	schema: obj({ board: Board, sent: SentDays }),
+	version: 4,
+	// Version 1's goals had no `progress` and version 2's no `from`, both optional; versions before 4 had no schedule.
+	migrate: (old) => ({
+		schedule: DEFAULT_SCHEDULE,
+		...(old as { board: Board; sent: { brief: string; review: string } }),
+	}),
+	schema: obj({ board: Board, sent: SentDays, schedule: StoredSchedule }),
 	persist: true,
 	checkpointWhen: () => true,
-	initial: () => ({ board: { goals: [], books: [], projects: [] }, sent: { brief: "", review: "" } }),
+	initial: () => ({
+		board: { goals: [], books: [], projects: [] },
+		sent: { brief: "", review: "" },
+		schedule: DEFAULT_SCHEDULE,
+	}),
 });
 
 export const GoalsStore = goalsPlugin.local("store", {
@@ -40,6 +55,7 @@ export const GoalsStore = goalsPlugin.local("store", {
 	members: {
 		board: Board,
 		sent: SentDays,
+		schedule: Schedule,
 		...boardMethods,
 		markSent: method(obj({ kind: union([lit("brief"), lit("review")]), day: str() })),
 	},
@@ -89,10 +105,15 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 			}, ctx);
 			return answer;
 		};
-		const today = () => clock(Date.now()).day;
+		const today = () => clock(Date.now(), stored.value.schedule.timeZone || ownZone()).day;
 		return {
 			board: self.derive([stored], ([{ board }]) => board),
 			sent: self.derive([stored], ([{ sent }]) => sent),
+			schedule: self.derive([stored], ([{ schedule }]) => ({
+				...schedule,
+				timeZone: schedule.timeZone || ownZone(),
+				chosen: schedule.timeZone !== "",
+			})),
 			addGoal: ({ kind, when, text, of }, ctx) =>
 				commit((board) => {
 					const current = periodOf(kind, today());
@@ -213,6 +234,18 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					board.projects = board.projects.filter((project) => project.id !== id);
 					return null;
 				}, ctx),
+			setSchedule: async ({ timeZone, brief, review }, ctx) => {
+				if (timeZone !== undefined && !isZone(timeZone))
+					throw invalid("args", `goals: ${JSON.stringify(timeZone)} is no time zone (Europe/Paris)`, {
+						message: messages.message("badZone"),
+					});
+				await stored.change((draft) => {
+					if (timeZone !== undefined) draft.schedule.timeZone = timeZone;
+					Object.assign(draft.schedule.brief, brief);
+					Object.assign(draft.schedule.review, review);
+				}, ctx);
+				return null;
+			},
 			markSent: async ({ kind, day }, ctx) => {
 				await stored.change((draft) => {
 					draft.sent[kind] = day;

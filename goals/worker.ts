@@ -3,7 +3,7 @@ import { agentTool, defineFacet, obj, str, Workspace } from "@earendil-works/pi-
 import { chord } from "@earendil-works/pi-roam/v1/worker";
 import { answered, defineTool, getThingWith, thingTools } from "@earendil-works/pi-roam/v1/worker/harness";
 import { clock, periodOf } from "./calendar.ts";
-import { Board, BoardId, BoardKind, boardMethods } from "./contract.ts";
+import { Board, BoardId, BoardKind, boardMethods, Schedule } from "./contract.ts";
 
 const BOARD_FROM = `\`board\`: the \`thing\` of the row whose \`kind\` is "abhi__goals__board" in ${agentTool(Workspace.name, "things")}({})`;
 
@@ -45,6 +45,11 @@ export default defineFacet((_host, self) => {
 			change("addProject", "add-project", "Adds an active project with its next action."),
 			change("setNext", "set-next", "Sets a project's next action, which marks it as worked on."),
 			change("removeProject", "remove-project", "Takes a finished or paused project off the board."),
+			change(
+				"setSchedule",
+				"set-schedule",
+				"Changes when reminders come, only what it names: the time zone (Europe/Paris), the daily `brief` and the weekly `review` (`on`, `at` as 08:30, and the review's `day`, 0 for Sunday).",
+			),
 		],
 	});
 });
@@ -53,23 +58,25 @@ function read() {
 	return defineTool({
 		name: "read",
 		description:
-			`Reads the goals board (${BOARD_FROM}): \`goals\` (also past ones), \`books\`, \`projects\`, and in India's time ` +
+			`Reads the goals board (${BOARD_FROM}): \`goals\` (also past ones), \`books\`, \`projects\`, the reminders' \`schedule\` and, in its time zone, ` +
 			"`today`, this `week` (its Monday) and `month`, which a goal's `period` names.",
 		parameters: obj({ board: BoardId }),
-		structuredOutputSchema: obj({ board: Board, today: str(), week: str(), month: str() }),
+		structuredOutputSchema: obj({ board: Board, schedule: Schedule, today: str(), week: str(), month: str() }),
 		replay: "safe",
 		execute: async ({ board }, _api, context) => {
-			const { day } = clock(Date.now());
 			return answered(
-				await chord(
-					async (ctx) => ({
-						board: (await getThingWith(BoardKind, board, "read", ctx)).board.value,
+				await chord(async (ctx) => {
+					const held = await getThingWith(BoardKind, board, "read", ctx);
+					const schedule = held.schedule.value;
+					const { day } = clock(Date.now(), schedule.timeZone);
+					return {
+						board: held.board.value,
+						schedule,
 						today: day,
 						week: periodOf("week", day),
 						month: periodOf("month", day),
-					}),
-					context,
-				),
+					};
+				}, context),
 			);
 		},
 	});

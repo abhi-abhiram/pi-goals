@@ -3,8 +3,8 @@
 Two [Pi Roam](https://pi.dev) plugins:
 
 - **[Phone notifications](push/README.md)** (`abhi.push`): web push to the devices you turn on, for other plugins to use.
-- **[Goals](goals/README.md)** (`abhi.goals`): weekly and monthly goals, reading and projects on one screen, with an 8 AM
-  brief and a Sunday 5 PM review (IST) sent to your phone.
+- **[Goals](goals/README.md)** (`abhi.goals`): weekly and monthly goals, reading and projects on one screen, with a daily
+  brief and a weekly review sent to your phone, at times you choose.
 
 ## Install
 
