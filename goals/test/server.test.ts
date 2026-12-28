@@ -7,7 +7,8 @@ import { type KindServer, kindServer, refused, within } from "@earendil-works/pi
 import { clock, nextPeriod, periodOf } from "../calendar.ts";
 import { BoardKind } from "../contract.ts";
 import { goalsPlugin } from "../plugin.ts";
-import goalsServer from "../server.ts";
+import goalsServer, { type Missed, remind } from "../server.ts";
+import { GoalsStore } from "../store.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 
@@ -90,4 +91,35 @@ it("finishes a counted goal at its end, and opens it again short of it", async (
 		await ref.setProgress!({ id, progress: { done: 1, of: 2 } }, ctx);
 		await status("open");
 	});
+});
+
+it("tries a reminder again on the devices that missed it, and only then marks the day", async () => {
+	const morning = Date.parse("2026-12-28T08:00:00+05:30");
+	const calls: (readonly string[] | "all")[] = [];
+	const marked: unknown[] = [];
+	const failing = [["phone"], ["phone"], []];
+	const answer = (to: readonly string[] | "all") => {
+		calls.push(to);
+		return { devices: 1, sent: 0, failed: failing.shift()! };
+	};
+	const store = {
+		sent: { value: { brief: "", review: "" } },
+		board: { value: { goals: [], books: [], projects: [] } },
+		markSent: async (args: unknown) => marked.push(args),
+		release() {},
+	};
+	const sender = {
+		send: async () => answer("all"),
+		resend: async ({ devices }: { devices: readonly string[] }) => answer(devices),
+		release() {},
+	};
+	const ctx = { get: async (what: unknown) => (what === GoalsStore ? store : sender) } as never;
+	const missed: Missed = new Map();
+	assert.equal(await remind(morning, missed, ctx), false);
+	assert.equal(await remind(morning + 300_000, missed, ctx), false);
+	assert.deepEqual(marked, []);
+	assert.equal(await remind(morning + 600_000, missed, ctx), true);
+	assert.deepEqual(calls, ["all", ["phone"], ["phone"]]);
+	assert.deepEqual(marked, [{ kind: "brief", day: "2026-12-28" }]);
+	assert.equal(missed.size, 0);
 });

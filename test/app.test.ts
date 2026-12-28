@@ -85,7 +85,7 @@ it("sends a due reminder once a day", async () => {
 	await page.server.host.root(async (ctx) => {
 		const store = await ctx.get(GoalsStore, {});
 		await store.markSent({ kind: "brief", day: "" }, ctx);
-		assert.equal(await remind(morning, ctx), true);
+		assert.equal(await remind(morning, new Map(), ctx), true);
 		await until(store.sent, ({ brief }) => brief === day, within("the day marked", ctx));
 		assert.equal(due(morning + 60_000, store.sent.value), undefined);
 		store.release();
