@@ -1,8 +1,6 @@
-// Ways to the Goals app from everywhere: a button in the coding app's sidebar, and on a phone, where the sidebar is
-// closed, an icon in the title bar.
-import { Button, IconButton } from "@earendil-works/elanor-react";
-import { homePath, navigate, TaskAltIcon, useMessages, useNarrowViewport } from "@earendil-works/pi-roam/v1/web";
-import { TitleBarItem } from "@earendil-works/pi-roam/v1/web/chrome";
+// The way to the Goals app: a button in the coding app's sidebar.
+import { Button } from "@earendil-works/elanor-react";
+import { homePath, navigate, TaskAltIcon, useMessages } from "@earendil-works/pi-roam/v1/web";
 import type { CodingRailSection } from "@earendil-works/pi-roam/v1/web/coding";
 import { GoalsApp } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -26,16 +24,3 @@ export const SIDEBAR_GOALS: CodingRailSection = {
 	order: 3,
 	component: SidebarGoals,
 };
-
-/** Rendered for the page's life. */
-export function TitleBarGoals() {
-	const { t } = useMessages(messages);
-	if (!useNarrowViewport()) return null;
-	return (
-		<TitleBarItem id={goalsPlugin.id("open")}>
-			<IconButton density="default" aria-label={t("title")} onClick={open}>
-				<TaskAltIcon />
-			</IconButton>
-		</TitleBarItem>
-	);
-}

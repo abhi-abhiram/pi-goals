@@ -6,7 +6,7 @@ active projects (up to 3), and saves them. Report progress the same way: "ran to
 
 The Goals app shows where you stand: current goals with their progress, reading, projects, and how
 past weeks and months ended. There is nothing to edit in it. Open it from
-the sidebar, or on a phone from the title bar.
+the sidebar.
 
 Reminders go to the devices turned on in Phone notifications:
 
