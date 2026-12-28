@@ -76,7 +76,7 @@ export function DeviceNotifications({ quiet = false }: { readonly quiet?: boolea
 			<Stack direction="row" gap="small" wrap="wrap">
 				{on && own !== null ? (
 					<>
-						<Button pending={action.pending} onClick={() => test(own)}>
+						<Button hierarchy="secondary" pending={action.pending} onClick={() => test(own)}>
 							{t("test")}
 						</Button>
 						<Button hierarchy="tertiary" pending={action.pending} onClick={() => turnOff(own)}>

@@ -113,8 +113,13 @@ export function ReviewRow({ goal, write, action }: Changes & { readonly goal: Go
 			<Text className={styles.grow}>{goal.text}</Text>
 			{goal.slips >= 2 && <Hint>{t("slipped", goal.slips)}</Hint>}
 			<Stack direction="row" gap="small" wrap="wrap">
-				<Button onClick={() => action.run((ctx) => write.carryGoal({ id: goal.id }, ctx))}>{t("carry")}</Button>
-				<Button onClick={() => action.run((ctx) => write.setGoal({ id: goal.id, status: "done" }, ctx))}>
+				<Button hierarchy="primary" onClick={() => action.run((ctx) => write.carryGoal({ id: goal.id }, ctx))}>
+					{t("carry")}
+				</Button>
+				<Button
+					hierarchy="secondary"
+					onClick={() => action.run((ctx) => write.setGoal({ id: goal.id, status: "done" }, ctx))}
+				>
 					{t("done")}
 				</Button>
 				<Button hierarchy="tertiary" onClick={() => setEditing(true)}>

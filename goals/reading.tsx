@@ -99,7 +99,10 @@ function BookRow({ book, day, write, action }: Props & { readonly book: Book }) 
 			{write !== undefined &&
 				(pages === 0 ? (
 					<div>
-						<Button onClick={() => action.run((ctx) => write.removeBook({ id: book.id }, ctx))}>
+						<Button
+							hierarchy="secondary"
+							onClick={() => action.run((ctx) => write.removeBook({ id: book.id }, ctx))}
+						>
 							{t("finished")}
 						</Button>
 					</div>
@@ -113,7 +116,9 @@ function BookRow({ book, day, write, action }: Props & { readonly book: Book }) 
 					/>
 				) : (
 					<div>
-						<Button onClick={() => setOpen("page")}>{t("pageNow")}…</Button>
+						<Button hierarchy="secondary" onClick={() => setOpen("page")}>
+							{t("pageNow")}…
+						</Button>
 					</div>
 				))}
 		</Stack>
