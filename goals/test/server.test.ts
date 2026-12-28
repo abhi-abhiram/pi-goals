@@ -77,3 +77,17 @@ it("keeps a book's page within the book, and refuses a day that isn't one", asyn
 		await until(ref.board!, ({ books }) => books[0]?.page === 120, within("the page", ctx));
 	});
 });
+
+it("finishes a counted goal at its end, and opens it again short of it", async () => {
+	const ann = await k.person("Ann");
+	const board = await k.thingIn(k.pi);
+	await k.role(k.pi, board, { kind: "person", person: ann.person }, "participant");
+	await k.holding(ann, k.pi, board, async (ref, ctx) => {
+		const id = await ref.addGoal!({ kind: "week", when: "current", text: "Run twice", of: 2 }, ctx);
+		const status = (now: string) => until(ref.board!, ({ goals }) => goals[0]?.status === now, within(now, ctx));
+		await ref.setProgress!({ id, progress: { done: 2, of: 2 } }, ctx);
+		await status("done");
+		await ref.setProgress!({ id, progress: { done: 1, of: 2 } }, ctx);
+		await status("open");
+	});
+});

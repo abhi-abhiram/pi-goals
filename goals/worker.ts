@@ -10,16 +10,21 @@ const BOARD_FROM = `\`board\`: the \`thing\` of the row whose \`kind\` is "abhi_
 export default defineFacet((_host, self) => {
 	thingTools(self, BoardKind, {
 		description:
-			"The person's goals: up to 3 a week and 2 a month, 2 books being read, 3 active projects. Change them only when asked.",
+			"The person's goals, which they set by telling you in plain words: up to 3 a week and 2 a month, 2 books being read, 3 active projects. Break a big aim into a monthly goal and small weekly ones that can be finished this week, show them the breakdown, and save it once they agree; progress they report, save at once. Add nothing they didn't ask for.",
 		tools: () => [
 			read(),
 			change(
 				"addGoal",
 				"add_goal",
-				'Adds a goal to this week or month (`when: "current"`) or the next. Answers its id.',
+				'Adds a goal to this week or month (`when: "current"`) or the next; `of` for one that is counted ("run twice": 2). Answers its id.',
 			),
 			change("editGoal", "edit_goal", "Rewords a goal, for example to make it smaller."),
 			change("setGoal", "set_goal", "Marks a goal done, dropped, or open again."),
+			change(
+				"setProgress",
+				"set_progress",
+				"Sets how far a counted goal has come, as { done, of }: at its end it is done.",
+			),
 			change(
 				"carryGoal",
 				"carry_goal",

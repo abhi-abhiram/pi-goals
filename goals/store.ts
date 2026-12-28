@@ -25,7 +25,9 @@ const KEEP_DAYS = 400;
 const SentDays = obj({ brief: str(), review: str() });
 
 const Stored = goalsPlugin.document("board", {
-	version: 1,
+	version: 2,
+	// Version 1's goals had no `progress`, which is optional.
+	migrate: (old) => old as { board: Board; sent: { brief: string; review: string } },
 	schema: obj({ board: Board, sent: SentDays }),
 	persist: true,
 	checkpointWhen: () => true,
@@ -78,7 +80,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 		return {
 			board: self.derive([stored], ([{ board }]) => board),
 			sent: self.derive([stored], ([{ sent }]) => sent),
-			addGoal: ({ kind, when, text }, ctx) =>
+			addGoal: ({ kind, when, text, of }, ctx) =>
 				commit((board) => {
 					const current = periodOf(kind, today());
 					const period = when === "current" ? current : nextPeriod(kind, current);
@@ -87,7 +89,15 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					const oldest = addDays(today(), -KEEP_DAYS);
 					board.goals = [
 						...board.goals.filter((goal) => goal.period >= oldest),
-						{ id, kind, period, text, status: "open", slips: 0 },
+						{
+							id,
+							kind,
+							period,
+							text,
+							status: "open",
+							slips: 0,
+							...(of === undefined ? {} : { progress: { done: 0, of } }),
+						},
 					];
 					return id;
 				}, ctx),
@@ -103,6 +113,17 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					if (status !== "dropped" && (goal.status === "dropped" || goal.status === "carried"))
 						checkRoom(board, goal.kind, goal.period);
 					goal.status = status;
+					return null;
+				}, ctx),
+			setProgress: ({ id, progress }, ctx) =>
+				commit((board) => {
+					const goal = found(board.goals, id);
+					if (goal.status !== "open" && goal.status !== "done")
+						throw invalid("args", `goals: goal ${id} is ${goal.status}`, {
+							message: messages.message("notOpen"),
+						});
+					goal.progress = progress;
+					goal.status = progress.done >= progress.of ? "done" : "open";
 					return null;
 				}, ctx),
 			carryGoal: ({ id }, ctx) =>
@@ -124,6 +145,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 						text: goal.text,
 						status: "open",
 						slips: goal.slips + 1,
+						...(goal.progress === undefined ? {} : { progress: { ...goal.progress } }),
 					});
 					return next;
 				}, ctx),

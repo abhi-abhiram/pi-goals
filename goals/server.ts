@@ -31,6 +31,7 @@ export default defineFacet((host) => {
 				addGoal: (args, ctx) => store.addGoal(args, ctx),
 				editGoal: (args, ctx) => store.editGoal(args, ctx),
 				setGoal: (args, ctx) => store.setGoal(args, ctx),
+				setProgress: (args, ctx) => store.setProgress(args, ctx),
 				carryGoal: (args, ctx) => store.carryGoal(args, ctx),
 				addBook: (args, ctx) => store.addBook(args, ctx),
 				editBook: (args, ctx) => store.editBook(args, ctx),

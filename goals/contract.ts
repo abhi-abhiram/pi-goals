@@ -8,6 +8,7 @@ import {
 	lit,
 	method,
 	obj,
+	opt,
 	participant,
 	type Static,
 	str,
@@ -30,6 +31,9 @@ export const GoalKindName = union([lit("week"), lit("month")]);
 /** `carried`: unfinished, and continued as a new goal in a later period. */
 export const GoalStatus = union([lit("open"), lit("done"), lit("dropped"), lit("carried")]);
 
+/** How far a goal that is counted has come: 1 of 2 runs. */
+export const Progress = obj({ done: int({ min: 0, max: 100_000 }), of: int({ min: 1, max: 100_000 }) });
+
 /** `period`: the week's Monday or the month (`calendar.ts`); `slips`: how often it was carried over. */
 export const Goal = obj({
 	id: str(),
@@ -38,6 +42,7 @@ export const Goal = obj({
 	text: Text,
 	status: GoalStatus,
 	slips: int(),
+	progress: opt(Progress),
 });
 export type Goal = Static<typeof Goal>;
 
@@ -56,9 +61,19 @@ const Id = obj({ id: str() });
 
 export const boardMethods = {
 	/** Adds a goal to this week or month, or the next one; answers its id. */
-	addGoal: method(obj({ kind: GoalKindName, when: union([lit("current"), lit("next")]), text: Text }), str()),
+	addGoal: method(
+		obj({
+			kind: GoalKindName,
+			when: union([lit("current"), lit("next")]),
+			text: Text,
+			of: opt(int({ min: 1, max: 100_000 })),
+		}),
+		str(),
+	),
 	editGoal: method(obj({ id: str(), text: Text })),
 	setGoal: method(obj({ id: str(), status: union([lit("open"), lit("done"), lit("dropped")]) })),
+	/** Sets how far a counted goal has come: at its end it is done, short of it open. */
+	setProgress: method(obj({ id: str(), progress: Progress })),
 	/** Continues an unfinished goal in the next period (the current one, for a goal of the past); answers the new id. */
 	carryGoal: method(Id, str()),
 	addBook: method(obj({ title: Text, pages: Pages, by: Day }), str()),
@@ -86,6 +101,7 @@ export const BoardKind = goalsPlugin.thing("board", {
 				"addGoal",
 				"editGoal",
 				"setGoal",
+				"setProgress",
 				"carryGoal",
 				"addBook",
 				"editBook",
