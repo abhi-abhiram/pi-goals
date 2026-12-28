@@ -1,11 +1,8 @@
 // The Goals app and the push service worker in a real browser, on a phone's screen, with both plugins loaded by a real
 // server. Set `SHOTS` to a folder to keep screenshots.
 import assert from "node:assert/strict";
-import { cp, mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { rm } from "node:fs/promises";
 import { afterEach, beforeEach, it } from "node:test";
-import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/pi-roam/v1";
 import { type OpenedPage, openPage, owner, within } from "@earendil-works/pi-roam/v1/testing";
 import { clock, DAY_MS } from "../goals/calendar.ts";
@@ -13,20 +10,12 @@ import { due } from "../goals/reminders.ts";
 import { remind } from "../goals/server.ts";
 import { GoalsStore } from "../goals/store.ts";
 import { WORKER_PATH, WORKER_SCOPE } from "../push/own.ts";
-
-const ROOT = fileURLToPath(new URL("../", import.meta.url));
-
-/** The development packages: Pi Roam itself, and the big ones no plugin loads. */
-const NOT_COPIED = /node_modules\/(@earendil-works|@biomejs|@typescript|typescript|jsdom)$/;
+import { pluginsCopy } from "./plugins-copy.ts";
 
 let page: OpenedPage;
 let copy: string;
 beforeEach(async () => {
-	// The plugins on their own: the build refuses Pi Roam's contracts from a `node_modules` inside the plugins' folder,
-	// where this repository's tests have it and an installed plugin never does.
-	copy = await mkdtemp(join(tmpdir(), "pi-goals-"));
-	for (const part of ["package.json", "push", "goals", "node_modules"])
-		await cp(join(ROOT, part), join(copy, part), { recursive: true, filter: (path) => !NOT_COPIED.test(path) });
+	copy = await pluginsCopy();
 	const viewport = { width: 390, height: 844, phone: true };
 	page = await openPage({ plugins: [copy], as: owner, viewport }, context);
 	await page.open("/?app=abhi.goals.app");

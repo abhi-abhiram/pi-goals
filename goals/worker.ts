@@ -15,32 +15,32 @@ export default defineFacet((_host, self) => {
 			read(),
 			change(
 				"addGoal",
-				"add_goal",
+				"add-goal",
 				'Adds a goal to this week or month (`when: "current"`) or the next; `of` for one that is counted ("run twice": 2). Answers its id.',
 			),
-			change("editGoal", "edit_goal", "Rewords a goal, for example to make it smaller."),
-			change("setGoal", "set_goal", "Marks a goal done, dropped, or open again."),
+			change("editGoal", "edit-goal", "Rewords a goal, for example to make it smaller."),
+			change("setGoal", "set-goal", "Marks a goal done, dropped, or open again."),
 			change(
 				"setProgress",
-				"set_progress",
+				"set-progress",
 				"Sets how far a counted goal has come, as { done, of }: at its end it is done.",
 			),
 			change(
 				"carryGoal",
-				"carry_goal",
+				"carry-goal",
 				"Continues an open goal in the next week or month (the current one, for a goal of the past). Answers the new id.",
 			),
 			change(
 				"addBook",
-				"add_book",
+				"add-book",
 				"Adds a book being read, with its page count and the day (YYYY-MM-DD) to finish `by`.",
 			),
-			change("editBook", "edit_book", "Changes a book's title, page count and finish day."),
-			change("logPage", "log_page", "Sets the page the person is on in a book."),
-			change("removeBook", "remove_book", "Takes a finished or given-up book off the board."),
-			change("addProject", "add_project", "Adds an active project with its next action."),
-			change("setNext", "set_next", "Sets a project's next action, which marks it as worked on."),
-			change("removeProject", "remove_project", "Takes a finished or paused project off the board."),
+			change("editBook", "edit-book", "Changes a book's title, page count and finish day."),
+			change("logPage", "log-page", "Sets the page the person is on in a book."),
+			change("removeBook", "remove-book", "Takes a finished or given-up book off the board."),
+			change("addProject", "add-project", "Adds an active project with its next action."),
+			change("setNext", "set-next", "Sets a project's next action, which marks it as worked on."),
+			change("removeProject", "remove-project", "Takes a finished or paused project off the board."),
 		],
 	});
 });
@@ -73,7 +73,7 @@ function read() {
 
 type Changes = typeof boardMethods;
 
-/** The tool `name` for the board's method `member`: its arguments beside the board's id, its answer as `result`. */
+/** The tool `name` (kebab case, or Pi Roam leaves it out) for the board's method `member`: its arguments beside the board's id, its answer as `result`. */
 function change<M extends keyof Changes>(member: M, name: string, description: string) {
 	const { args, result } = boardMethods[member];
 	return defineTool({
