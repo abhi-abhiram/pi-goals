@@ -1,100 +1,192 @@
-// The Goals app: the whole board on one screen, the review on top while there is something to decide.
-import { Card, Container, Heading, Stack, Text } from "@earendil-works/elanor-react";
-import { idOf, PI_WORKSPACE } from "@earendil-works/pi-roam/v1";
-import { ErrorLine, type Held, useAction, useMessages, useThing, useThings } from "@earendil-works/pi-roam/v1/web";
-import { useEffect, useState } from "react";
+// The Goals app, to look at only (goals are set by telling an agent): the current goals and their progress, reading,
+// projects, and how past weeks and months ended.
+import { Button, Container, Heading, Meter, Stack, Text } from "@earendil-works/elanor-react";
+import { ErrorLine, useMessages } from "@earendil-works/pi-roam/v1/web";
+import { type ReactNode, useState } from "react";
 import { DeviceNotifications } from "../push/contract.web.tsx";
 import { clock, nextPeriod, periodOf } from "./calendar.ts";
-import { BoardKind } from "./contract.ts";
-import { Hint } from "./controls.tsx";
-import { Goals, ReviewRow } from "./goal-rows.tsx";
+import type { Board, Book, Goal } from "./contract.ts";
 import styles from "./goals.module.css";
 import { messages } from "./messages.ts";
-import { Projects } from "./projects.tsx";
-import { Reading } from "./reading.tsx";
-import { goalsOf, reviewing, undecided } from "./reminders.ts";
+import { goalsOf, type Past, pagesToday, pastPeriods, undecided } from "./reminders.ts";
+import { useBoard, useNow } from "./use-board.ts";
 
-const READ = ["board"] as const;
+/** Past weeks and months shown at first, and more at each press. */
+const PAST_STEP = 6;
 
 export function GoalsAppView() {
 	const { t } = useMessages(messages);
-	const listed = useThings(PI_WORKSPACE, { kind: BoardKind });
-	const row = listed.kind === "ready" ? listed.rows[0] : undefined;
-	const hold = useThing(BoardKind, PI_WORKSPACE, row === undefined ? undefined : idOf(BoardKind, row), READ);
-	const unavailable = hold.kind === "unavailable" || (listed.kind === "ready" && row === undefined);
+	const hold = useBoard();
 	return (
 		<Container>
-			<Stack gap="medium" className={styles.app}>
+			<Stack gap="large" align="stretch" className={styles.app}>
 				<Heading level={1} size={2}>
 					{t("title")}
 				</Heading>
-				{hold.kind === "ready" ? <BoardScreen held={hold.held} /> : null}
+				{hold.kind === "ready" && (
+					<>
+						<DeviceNotifications when="off" />
+						<BoardScreen board={hold.held.data.board} />
+						<DeviceNotifications when="on" />
+					</>
+				)}
 				{hold.kind === "failed" && <ErrorLine text={hold.error} />}
-				{unavailable && <Text>{t("unavailable")}</Text>}
+				{hold.kind === "unavailable" && <Text>{t("unavailable")}</Text>}
 			</Stack>
 		</Container>
 	);
 }
 
-/** The time, by the minute: an app left open moves on to the next day and the review. */
-function useNow(): number {
-	const [now, setNow] = useState(() => Date.now());
-	useEffect(() => {
-		const timer = setInterval(() => setNow(Date.now()), 60_000);
-		return () => clearInterval(timer);
-	}, []);
-	return now;
-}
-
-function BoardScreen({ held }: { readonly held: Held<typeof BoardKind.contract, typeof READ> }) {
+function BoardScreen({ board }: { readonly board: Board }) {
 	const { t } = useMessages(messages);
-	const { board } = held.data;
-	const { write } = held.can;
-	const action = useAction(held);
 	const now = useNow();
 	const { day } = clock(now);
 	const week = periodOf("week", day);
-	const open = undecided(board, now);
-	const planned = goalsOf(board, "week", nextPeriod("week", week));
-	const changes = { write, action };
+	const { goals, books, projects } = board;
+	if (goals.length + books.length + projects.length === 0) return <Text className={styles.quiet}>{t("nothing")}</Text>;
+	const late = undecided(board, now).filter((goal) => goal.period < periodOf(goal.kind, day));
 	return (
 		<>
-			<DeviceNotifications quiet />
-			<ErrorLine text={action.error} />
-			{open.length > 0 && (
-				<Card>
-					<Stack gap="medium">
-						<Heading level={2} size={4}>
-							{t("review")}
-						</Heading>
-						<Hint>{t("reviewHint")}</Hint>
-						{open.map((goal) => (
-							<ReviewRow key={goal.id} goal={goal} {...changes} />
-						))}
-					</Stack>
-				</Card>
+			{late.length > 0 && (
+				<Part title={t("undecided")} note={t("undecidedHint")}>
+					{late.map((goal) => (
+						<GoalLine key={goal.id} goal={goal} />
+					))}
+				</Part>
 			)}
-			{(reviewing(now) || planned.length > 0) && (
-				<Goals title={t("nextWeek")} empty={t("noWeek")} kind="week" when="next" goals={planned} {...changes} />
+			<Goals title={t("thisWeek")} goals={goalsOf(board, "week", week)} />
+			<Goals title={t("nextWeek")} goals={goalsOf(board, "week", nextPeriod("week", week))} />
+			<Goals title={t("thisMonth")} goals={goalsOf(board, "month", periodOf("month", day))} />
+			{books.length > 0 && (
+				<Part title={t("reading")}>
+					{books.map((book) => (
+						<BookLine key={book.id} book={book} day={day} />
+					))}
+				</Part>
 			)}
-			<Goals
-				title={t("thisWeek")}
-				empty={t("noWeek")}
-				kind="week"
-				when="current"
-				goals={goalsOf(board, "week", week)}
-				{...changes}
-			/>
-			<Goals
-				title={t("thisMonth")}
-				empty={t("noMonth")}
-				kind="month"
-				when="current"
-				goals={goalsOf(board, "month", periodOf("month", day))}
-				{...changes}
-			/>
-			<Reading books={board.books} day={day} {...changes} />
-			<Projects projects={board.projects} {...changes} />
+			{projects.length > 0 && (
+				<Part title={t("projects")}>
+					{projects.map(({ id, name, next }) => (
+						<Stack key={id} gap="xxSmall" className={styles.item}>
+							<Text>{name}</Text>
+							<Text className={styles.quiet}>{next}</Text>
+						</Stack>
+					))}
+				</Part>
+			)}
+			<PastGoals past={pastPeriods(board, day)} />
 		</>
 	);
 }
+
+type PartProps = { readonly title: string; readonly note?: string; readonly children: ReactNode };
+
+function Part({ title, note, children }: PartProps) {
+	return (
+		<Stack gap="small" align="stretch">
+			<Heading level={2} size={4}>
+				{title}
+			</Heading>
+			{note !== undefined && <Text className={styles.quiet}>{note}</Text>}
+			{children}
+		</Stack>
+	);
+}
+
+/** A current week's or month's goals; nothing while it has none. */
+function Goals({ title, goals }: { readonly title: string; readonly goals: readonly Goal[] }) {
+	const { t } = useMessages(messages);
+	if (goals.length === 0) return null;
+	return (
+		<Part title={title} note={t("doneOf", doneIn(goals), goals.length)}>
+			{goals.map((goal) => (
+				<GoalLine key={goal.id} goal={goal} />
+			))}
+		</Part>
+	);
+}
+
+const doneIn = (goals: readonly Goal[]): number => goals.filter(({ status }) => status === "done").length;
+
+/** ✓ and ○ only help the eye: the words beside them say it too, for a done goal through its line's label. */
+function GoalLine({ goal: { text, status, progress, slips } }: { readonly goal: Goal }) {
+	const { t } = useMessages(messages);
+	const done = status === "done";
+	const more = [
+		done ? t("done") : undefined,
+		progress === undefined ? undefined : t("counted", progress.done, progress.of),
+		slips > 0 ? t("slipped", slips) : undefined,
+	].filter((each) => each !== undefined);
+	return (
+		<Stack gap="xxSmall" align="stretch" className={styles.item}>
+			<Text>
+				<span aria-hidden="true">{done ? "✓ " : "○ "}</span>
+				<span className={done ? styles.done : undefined}>{text}</span>
+				{more.length > 0 && <span className={styles.quiet}> · {more.join(" · ")}</span>}
+			</Text>
+			{progress !== undefined && !done && <Bar label={text} value={progress.done} max={progress.of} />}
+		</Stack>
+	);
+}
+
+function BookLine({ book, day }: { readonly book: Book; readonly day: string }) {
+	const { t, locale } = useMessages(messages);
+	const { title, page, pages, by } = book;
+	const today = pagesToday(book, day);
+	return (
+		<Stack gap="xxSmall" align="stretch" className={styles.item}>
+			<Text>{title}</Text>
+			<Bar label={title} value={page} max={pages} />
+			<Text className={styles.quiet}>
+				{today === 0 ? t("bookDone") : t("pace", page, pages, today, shortDay(by, locale))}
+			</Text>
+		</Stack>
+	);
+}
+
+const Bar = ({ label, value, max }: { readonly label: string; readonly value: number; readonly max: number }) => (
+	<Meter.Root aria-label={label} value={value} max={max}>
+		<Meter.Track>
+			<Meter.Indicator />
+		</Meter.Track>
+	</Meter.Root>
+);
+
+function PastGoals({ past }: { readonly past: readonly Past[] }) {
+	const { t, locale } = useMessages(messages);
+	const [shown, setShown] = useState(PAST_STEP);
+	return (
+		<Part title={t("past")} note={past.length === 0 ? t("noPast") : undefined}>
+			{past.slice(0, shown).map(({ kind, period, goals }) => (
+				<Stack key={period} gap="xxSmall" className={styles.item}>
+					<Heading level={3} size={6}>
+						{kind === "week" ? t("weekOf", shortDay(period, locale)) : monthName(period, locale)}
+						{` · ${t("doneOf", doneIn(goals), goals.length)}`}
+					</Heading>
+					{goals.map(({ id, text, status, progress }) => (
+						<Text key={id}>
+							<span aria-hidden="true">{status === "done" ? "✓ " : "– "}</span>
+							{text}
+							<span className={styles.quiet}>
+								{` · ${t(status)}`}
+								{progress !== undefined && ` · ${t("counted", progress.done, progress.of)}`}
+							</span>
+						</Text>
+					))}
+				</Stack>
+			))}
+			{past.length > shown && (
+				<div>
+					<Button hierarchy="tertiary" onClick={() => setShown((now) => now + PAST_STEP)}>
+						{t("older")}
+					</Button>
+				</div>
+			)}
+		</Part>
+	);
+}
+
+const shortDay = (day: string, locale: string | undefined): string =>
+	new Date(`${day}T00:00:00Z`).toLocaleDateString(locale, { day: "numeric", month: "short", timeZone: "UTC" });
+const monthName = (month: string, locale: string | undefined): string =>
+	new Date(`${month}-01T00:00:00Z`).toLocaleDateString(locale, { month: "long", year: "numeric", timeZone: "UTC" });

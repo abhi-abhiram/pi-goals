@@ -8,7 +8,7 @@ import { afterEach, beforeEach, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/pi-roam/v1";
 import { type OpenedPage, openPage, owner, within } from "@earendil-works/pi-roam/v1/testing";
-import { addDays, clock, periodOf } from "../goals/calendar.ts";
+import { clock, DAY_MS } from "../goals/calendar.ts";
 import { due } from "../goals/reminders.ts";
 import { remind } from "../goals/server.ts";
 import { GoalsStore } from "../goals/store.ts";
@@ -40,71 +40,36 @@ afterEach(async () => {
 const shot = async (name: string) => {
 	if (process.env.SHOTS) await page.browser.screenshot(`${process.env.SHOTS}/${name}.png`);
 };
-/** Presses the `at`-th button reading `label`. */
-const press = async (label: string, at = 0) => {
-	const buttons = `[...document.querySelectorAll("button")].filter((b) => (b.ariaLabel ?? b.textContent).trim() === ${JSON.stringify(label)})`;
-	await page.browser.wait(`${buttons}[${at}] !== undefined`);
-	await page.browser.evaluate(`${buttons}[${at}].click()`);
-};
-const shows = (text: string) =>
-	page.browser.wait(`document.querySelector("main, body").textContent.includes(${JSON.stringify(text)})`);
+const shows = (text: string) => page.browser.wait(`document.body.textContent.includes(${JSON.stringify(text)})`);
 
-it("adds and finishes a goal, a book and a project", async () => {
-	await shows("Pick up to 3");
-	await shot("empty");
-	await press("Add a goal");
-	await page.browser.type("form input", "Run twice");
-	await press("Add");
-	await shows("Run twice");
-	await press("Add a goal");
-	await page.browser.type("form input", "Finish the poster template export");
-	await press("Add");
-	await shows("poster template export");
-	await page.browser.click('[role="checkbox"][aria-label="Run twice"]');
-	await page.browser.wait(`document.querySelector('[aria-label="Run twice"]')?.ariaChecked === "true"`);
-
-	await press("Add a book");
-	await page.browser.wait(`document.querySelector('form input[type="date"]') !== null`);
-	await page.browser.type('form input[id$="-title"]', "Deep Work");
-	await page.browser.type('form input[id$="-pages"]', "300");
-	await page.browser.evaluate(`(() => {
-		const input = document.querySelector('form input[type="date"]');
-		Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, "2099-01-31");
-		input.dispatchEvent(new Event("input", { bubbles: true }));
-	})()`);
-	await shot("book-form");
-	await press("Add");
-	await shows("Page 0 of 300");
-
-	await press("Add a project");
-	await page.browser.type('form input[id$="-name"]', "Portfolio");
-	await page.browser.type('form input[id$="-next"]', "Write the about page");
-	await press("Add");
-	await shows("Write the about page");
-	await shot("filled");
-	assert.equal(
-		await page.browser.evaluate("document.documentElement.scrollWidth <= innerWidth"),
-		true,
-		"nothing is wider than the phone",
-	);
-});
-
-it("reviews the week on Sunday evening: an unfinished goal is carried into the next week", async () => {
-	await press("Add a goal");
-	await page.browser.type("form input", "Run twice");
-	await press("Add");
-	await shows("Run twice");
-	// The page's clock at this week's Sunday, 6 PM in India; the server's stays, in the same week.
-	const sunday = Date.parse(`${addDays(periodOf("week", clock(Date.now()).day), 6)}T18:00:00+05:30`);
-	await page.browser.call("Page.addScriptToEvaluateOnNewDocument", { source: `Date.now = () => ${sunday};` });
+it("shows the goals set elsewhere, their progress, and how past weeks ended", async () => {
+	await shows("Tell Pi in any chat");
+	await page.server.host.root(async (ctx) => {
+		const store = await ctx.get(GoalsStore, {});
+		await store.addGoal({ kind: "month", when: "current", text: "Launch the poster app" }, ctx);
+		const run = await store.addGoal({ kind: "week", when: "current", text: "Run twice", of: 2 }, ctx);
+		await store.setProgress({ id: run, progress: { done: 1, of: 2 } }, ctx);
+		const ship = await store.addGoal({ kind: "week", when: "current", text: "Fix the poster export" }, ctx);
+		await store.setGoal({ id: ship, status: "done" }, ctx);
+		const book = await store.addBook({ title: "Deep Work", pages: 300, by: "2099-01-31" }, ctx);
+		await store.logPage({ id: book, page: 80 }, ctx);
+		await store.addProject({ name: "Portfolio", next: "Write the about page" }, ctx);
+		store.release();
+	}, context);
+	// Live: the page was open all along.
+	for (const text of ["1 of 2 done", "Run twice · 1 of 2", "Page 80 of 300", "Write the about page"])
+		await shows(text);
+	await shot("current");
+	// Two weeks on, by the page's clock alone.
+	await page.browser.call("Page.addScriptToEvaluateOnNewDocument", {
+		source: `{ const now = Date.now; Date.now = () => now() + ${14 * DAY_MS}; }`,
+	});
 	await page.browser.reload();
-	await shows("Decide on each unfinished goal");
-	await shot("review");
-	await press("Carry over");
-	await page.browser.wait(`!document.body.textContent.includes("Decide on each unfinished goal")`);
-	await shows("Next week");
-	await shows("Run twice");
-	await shot("carried");
+	await shows("Left unfinished");
+	await shows("Week of");
+	await shows("Run twice · not finished · 1 of 2");
+	await shot("past");
+	assert.equal(await page.browser.evaluate("document.documentElement.scrollWidth <= innerWidth"), true);
 });
 
 it("sends a due reminder once a day", async () => {

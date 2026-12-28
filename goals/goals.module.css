@@ -7,17 +7,14 @@
 	padding-block: var(--semantic-dimension-space-padding-large);
 }
 
-.grow {
-	flex: 1;
-	min-inline-size: 0;
+.item {
 	overflow-wrap: anywhere;
 }
 
 .done {
 	text-decoration: line-through;
-	color: var(--semantic-color-text-secondary);
 }
 
-.hint {
+.quiet {
 	color: var(--semantic-color-text-secondary);
 }

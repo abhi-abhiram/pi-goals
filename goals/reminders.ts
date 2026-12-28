@@ -49,6 +49,26 @@ export function pagesToday(book: Book, day: string): number {
 	return Math.ceil(left / Math.max(1, daysBetween(day, book.by) + 1));
 }
 
+/** A goal in a message: its words, and how far it has come where it is counted. */
+const lineOf = ({ text, progress }: Goal): string =>
+	progress === undefined ? text : `${text} (${progress.done} of ${progress.of})`;
+
+/** A past week or month with its goals, as they ended. */
+export type Past = { readonly kind: Goal["kind"]; readonly period: string; readonly goals: readonly Goal[] };
+
+/** The past weeks and months that had goals, the newest first. */
+export function pastPeriods(board: Board, day: string): readonly Past[] {
+	const past = new Map<string, { kind: Goal["kind"]; period: string; goals: Goal[] }>();
+	for (const goal of board.goals) {
+		const { kind, period } = goal;
+		if (period >= periodOf(kind, day)) continue;
+		const known = past.get(period);
+		if (known === undefined) past.set(period, { kind, period, goals: [goal] });
+		else known.goals.push(goal);
+	}
+	return [...past.values()].sort((a, b) => (a.period < b.period ? 1 : -1));
+}
+
 /** The 8 AM message. */
 export function brief(board: Board, now: number): { readonly title: string; readonly body: string } {
 	const { day } = clock(now);
@@ -58,7 +78,7 @@ export function brief(board: Board, now: number): { readonly title: string; read
 	const lines: string[] = [];
 	if (late > 0) lines.push(`${count(late, "unfinished goal")} to carry over or drop`);
 	if (week.length === 0) lines.push("No goals set for this week yet");
-	for (const goal of open) lines.push(`• ${goal.text}`);
+	for (const goal of open) lines.push(`• ${lineOf(goal)}`);
 	if (day.endsWith("-01") && goalsOf(board, "month", periodOf("month", day)).length === 0)
 		lines.push("New month: set 1 or 2 goals for it");
 	for (const book of board.books) {
@@ -88,10 +108,10 @@ export function review(board: Board, now: number): { readonly title: string; rea
 	const { day } = clock(now);
 	const week = goalsOf(board, "week", periodOf("week", day));
 	const done = week.filter((goal) => goal.status === "done").length;
-	const lines = undecided(board, now).map((goal) => `• ${goal.text}`);
+	const lines = undecided(board, now).map((goal) => `• ${lineOf(goal)}`);
 	// The month ends within the next week: its goals need a look too.
 	if (addDays(day, 7).slice(0, 7) !== day.slice(0, 7)) lines.push("The month is ending: look at its goals too");
-	lines.push("Tap to review and plan next week");
+	lines.push("Tell Pi in a chat what to carry over, and next week's goals");
 	return {
 		title: week.length === 0 ? "Weekly review: plan next week" : `Weekly review: ${done} of ${week.length} done`,
 		body: lines.join("\n"),
