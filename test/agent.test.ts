@@ -48,6 +48,13 @@ const CODE = `
 	await on("remove_project", { id: gone });
 	const read = await on("add_book", { title: "Read", pages: 1, by: "2099-01-31" });
 	await on("remove_book", { id: read });
+	await on("link_book", { id: book, link: "obsidian://open?vault=Personal&file=Deep%20Work" });
+	const chat = "01a2bd6a-e17f-747c-af57-15bbf5af8315";
+	const rust = await on("add_learning", { topic: "Rust", next: "Ownership", chat });
+	await on("pause_learning", { id: rust, stopped: "Borrowing", next: "Lifetimes" });
+	await on("link_chat", { id: project, chat });
+	const dull = await on("add_learning", { topic: "Dull", next: "None" });
+	await on("remove_learning", { id: dull });
 	await on("set_schedule", { timeZone: "Europe/Paris", brief: { at: "07:15" } });
 	return JSON.stringify((await tools.abhi__goals__board__read({ board })).board);
 `;
@@ -70,6 +77,9 @@ it("lets a chat's agent set goals and report progress", async () => {
 		],
 	);
 	assert.deepEqual([board.books.length, board.books[0].page, board.books[0].pages], [1, 80, 304]);
+	assert.equal(board.books[0].link, "obsidian://open?vault=Personal&file=Deep%20Work");
+	assert.deepEqual([board.learning.length, board.learning[0].stopped], [1, "Borrowing"]);
+	assert.equal(board.projects[0].chat, board.learning[0].chat);
 	assert.deepEqual([board.projects.length, board.projects[0].next], [1, "Publish"]);
 });
 

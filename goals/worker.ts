@@ -10,7 +10,7 @@ const BOARD_FROM = `\`board\`: the \`thing\` of the row whose \`kind\` is "abhi_
 export default defineFacet((_host, self) => {
 	thingTools(self, BoardKind, {
 		description:
-			"The person's goals, which they set by telling you in plain words: up to 3 a week and 2 a month, 2 books being read, 3 active projects. Break a big aim into a monthly goal and small weekly ones that can be finished this week, show them the breakdown, and save it once they agree; progress they report, save at once. Add nothing they didn't ask for.",
+			"The person's goals, which they set by telling you in plain words: up to 3 a week and 2 a month, 2 books being read, 3 things being learned, 3 active projects. Break a big aim into a monthly goal and small weekly ones that can be finished this week, show them the breakdown, and save it once they agree; progress they report, save at once. When they learn something in this chat that is on the board and stop or pause, save where they stopped and what comes next (`pause_learning`), so its Resume button brings them back here. Add nothing they didn't ask for.",
 		tools: () => [
 			read(),
 			change(
@@ -37,11 +37,32 @@ export default defineFacet((_host, self) => {
 			change(
 				"addBook",
 				"add-book",
-				"Adds a book being read, with its page count and the day (YYYY-MM-DD) to finish `by`.",
+				"Adds a book being read, with its page count and the day (YYYY-MM-DD) to finish `by`. `link` is what its Read button opens: for Obsidian `obsidian://open?vault=<vault>&file=<path>`, both URL-encoded; ask for the vault and path, don't guess them.",
 			),
 			change("editBook", "edit-book", "Changes a book's title, page count and finish day."),
+			change(
+				"linkBook",
+				"link-book",
+				"Sets what a book's Read button opens (`link`, as in add_book); leave `link` out to take the button away.",
+			),
 			change("logPage", "log-page", "Sets the page the person is on in a book."),
 			change("removeBook", "remove-book", "Takes a finished or given-up book off the board."),
+			change(
+				"addLearning",
+				"add-learning",
+				"Adds something being learned, with what comes next. `chat`: the session id of the chat they learn it in (yours, if it is this one), which its Resume button opens.",
+			),
+			change(
+				"pauseLearning",
+				"pause-learning",
+				"Saves where they stopped learning (`stopped`) and what comes `next`, in a few words each.",
+			),
+			change("removeLearning", "remove-learning", "Takes something learned or given up off the board."),
+			change(
+				"linkChat",
+				"link-chat",
+				"Sets the chat (a session id) that the button of a goal, a project or something being learned opens; leave `chat` out to take the button away.",
+			),
 			change("addProject", "add-project", "Adds an active project with its next action."),
 			change("setNext", "set-next", "Sets a project's next action, which marks it as worked on."),
 			change("removeProject", "remove-project", "Takes a finished or paused project off the board."),
@@ -58,7 +79,7 @@ function read() {
 	return defineTool({
 		name: "read",
 		description:
-			`Reads the goals board (${BOARD_FROM}): \`goals\` (also past ones), \`books\`, \`projects\`, the reminders' \`schedule\` and, in its time zone, ` +
+			`Reads the goals board (${BOARD_FROM}): \`goals\` (also past ones), \`books\`, \`learning\`, \`projects\`, the reminders' \`schedule\` and, in its time zone, ` +
 			"`today`, this `week` (its Monday) and `month`, which a goal's `period` names.",
 		parameters: obj({ board: BoardId }),
 		structuredOutputSchema: obj({ board: Board, schedule: Schedule, today: str(), week: str(), month: str() }),

@@ -2,13 +2,13 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT as context, type SessionId, until } from "@earendil-works/pi-roam/v1";
 import { type KindServer, kindServer, refused, within } from "@earendil-works/pi-roam/v1/testing";
 import { clock, nextPeriod, ownZone, periodOf } from "../calendar.ts";
 import { BoardKind } from "../contract.ts";
 import { goalsPlugin } from "../plugin.ts";
 import goalsServer, { type Missed, remind } from "../server.ts";
-import { GoalsStore } from "../store.ts";
+import { GoalsStore, migrateBoard } from "../store.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 
@@ -79,6 +79,43 @@ it("keeps a book's page within the book, and refuses a day that isn't one", asyn
 	});
 });
 
+it("opens a book only on the web or in Obsidian", async () => {
+	const ann = await k.person("Ann");
+	const board = await k.thingIn(k.pi);
+	await k.role(k.pi, board, { kind: "person", person: ann.person }, "participant");
+	await k.holding(ann, k.pi, board, async (ref, ctx) => {
+		const book = { title: "Dune", pages: 300, by: "2027-02-28" };
+		await refused(ref.addBook!({ ...book, link: "javascript:alert(1)" }, ctx), "invalid");
+		const link = "obsidian://open?vault=Personal&file=Books%2FDune";
+		const id = await ref.addBook!({ ...book, link }, ctx);
+		await until(ref.board!, ({ books }) => books[0]?.link === link, within("the link", ctx));
+		await refused(ref.linkBook!({ id, link: "file:///etc/passwd" }, ctx), "invalid");
+		await ref.linkBook!({ id }, ctx);
+		await until(ref.board!, ({ books }) => books[0]?.link === undefined, within("no link", ctx));
+	});
+});
+
+it("keeps where learning stopped, and the chat of each item, also of a carried goal", async () => {
+	const ann = await k.person("Ann");
+	const board = await k.thingIn(k.pi);
+	await k.role(k.pi, board, { kind: "person", person: ann.person }, "participant");
+	await k.holding(ann, k.pi, board, async (ref, ctx) => {
+		const chat = "01a2bd6a-e17f-747c-af57-15bbf5af8315" as SessionId;
+		await refused(ref.addLearning!({ topic: "Rust", next: "Traits", chat: "../x" as SessionId }, ctx), "invalid");
+		const id = await ref.addLearning!({ topic: "Rust", next: "Ownership", chat }, ctx);
+		await ref.pauseLearning!({ id, stopped: "Borrowing", next: "Lifetimes" }, ctx);
+		const goal = await ref.addGoal!({ kind: "week", when: "current", text: "Finish the assembler" }, ctx);
+		await ref.linkChat!({ id: goal, chat }, ctx);
+		await ref.carryGoal!({ id: goal }, ctx);
+		await until(ref.board!, ({ goals }) => goals[1]?.chat === chat, within("the carried chat", ctx));
+		const [learning] = ref.board!.value.learning;
+		assert.deepEqual([learning?.stopped, learning?.next, learning?.chat], ["Borrowing", "Lifetimes", chat]);
+		await ref.linkChat!({ id }, ctx);
+		await ref.removeLearning!({ id }, ctx);
+		await until(ref.board!, (now) => now.learning.length === 0, within("none left", ctx));
+	});
+});
+
 it("finishes a counted goal at its end, and opens it again short of it", async () => {
 	const ann = await k.person("Ann");
 	const board = await k.thingIn(k.pi);
@@ -133,7 +170,7 @@ it("tries a reminder again on the devices that missed it, and only then marks th
 	};
 	const store = {
 		sent: { value: { brief: "", review: "" } },
-		board: { value: { goals: [], books: [], projects: [] } },
+		board: { value: { goals: [], books: [], learning: [], projects: [] } },
 		schedule: {
 			value: { timeZone: "UTC", brief: { on: true, at: "08:00" }, review: { on: true, day: 0, at: "17:00" } },
 		},
@@ -175,4 +212,20 @@ it("starts on the server's time zone, and changes only what a schedule change na
 		await refused(ref.setSchedule!({ timeZone: "Mars/Base" }, ctx), "invalid", "badZone");
 		await refused(ref.setSchedule!({ brief: { at: "25:00" } }, ctx), "invalid");
 	});
+});
+
+it("keeps an older version's board and schedule, and adds what it had none of", () => {
+	const board = {
+		goals: [],
+		books: [{ id: "b", title: "Dune", pages: 300, page: 20, by: "2027-02-28" }],
+		projects: [],
+	};
+	const sent = { brief: "2026-12-28", review: "" };
+	const schedule = {
+		timeZone: "Asia/Kolkata",
+		brief: { on: true, at: "07:15" },
+		review: { on: false, day: 5, at: "17:00" },
+	};
+	assert.deepEqual(migrateBoard({ board, sent, schedule }), { board: { ...board, learning: [] }, sent, schedule });
+	assert.equal(migrateBoard({ board, sent }).schedule.brief.at, "08:00");
 });

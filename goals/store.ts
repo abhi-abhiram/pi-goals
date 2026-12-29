@@ -32,18 +32,26 @@ const DEFAULT_SCHEDULE = {
 	review: { on: true, day: 0, at: "17:00" },
 };
 
+/**
+ * An older version's document as this one's. Version 1's goals had no `progress` and version 2's no `from`, both
+ * optional; versions before 4 had no schedule, and before 5 no `learning`.
+ */
+export function migrateBoard(old: unknown) {
+	const { board, ...rest } = old as {
+		board: Omit<Board, "learning">;
+		sent: { brief: string; review: string };
+	};
+	return { schedule: DEFAULT_SCHEDULE, ...rest, board: { learning: [], ...board } };
+}
+
 const Stored = goalsPlugin.document("board", {
-	version: 4,
-	// Version 1's goals had no `progress` and version 2's no `from`, both optional; versions before 4 had no schedule.
-	migrate: (old) => ({
-		schedule: DEFAULT_SCHEDULE,
-		...(old as { board: Board; sent: { brief: string; review: string } }),
-	}),
+	version: 5,
+	migrate: migrateBoard,
 	schema: obj({ board: Board, sent: SentDays, schedule: StoredSchedule }),
 	persist: true,
 	checkpointWhen: () => true,
 	initial: () => ({
-		board: { goals: [], books: [], projects: [] },
+		board: { goals: [], books: [], learning: [], projects: [] },
 		sent: { brief: "", review: "" },
 		schedule: DEFAULT_SCHEDULE,
 	}),
@@ -181,16 +189,17 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 						status: "open",
 						slips: goal.slips + 1,
 						from: goal.id,
+						...(goal.chat === undefined ? {} : { chat: goal.chat }),
 						...(goal.progress === undefined ? {} : { progress: { ...goal.progress } }),
 					});
 					return next;
 				}, ctx),
-			addBook: ({ title, pages, by }, ctx) =>
+			addBook: ({ title, pages, by, link }, ctx) =>
 				commit((board) => {
 					if (!isDay(by)) throw badDay(by);
 					if (board.books.length >= LIMITS.books) throw full(LIMITS.books);
 					const id = uuidv7();
-					board.books.push({ id, title, pages, page: 0, by });
+					board.books.push({ id, title, pages, page: 0, by, ...(link === undefined ? {} : { link }) });
 					return id;
 				}, ctx),
 			editBook: ({ id, title, pages, by }, ctx) =>
@@ -198,6 +207,13 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					if (!isDay(by)) throw badDay(by);
 					const book = found(board.books, id);
 					Object.assign(book, { title, pages, by, page: Math.min(book.page, pages) });
+					return null;
+				}, ctx),
+			linkBook: ({ id, link }, ctx) =>
+				commit((board) => {
+					const book = found(board.books, id);
+					if (link === undefined) delete book.link;
+					else book.link = link;
 					return null;
 				}, ctx),
 			logPage: ({ id, page }, ctx) =>
@@ -214,6 +230,38 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 				commit((board) => {
 					found(board.books, id);
 					board.books = board.books.filter((book) => book.id !== id);
+					return null;
+				}, ctx),
+			addLearning: ({ topic, next, chat }, ctx) =>
+				commit((board) => {
+					if (board.learning.length >= LIMITS.learning) throw full(LIMITS.learning);
+					const id = uuidv7();
+					board.learning.push({
+						id,
+						topic,
+						stopped: "",
+						next,
+						touchedAt: Date.now() as EpochMs,
+						...(chat === undefined ? {} : { chat }),
+					});
+					return id;
+				}, ctx),
+			pauseLearning: ({ id, stopped, next }, ctx) =>
+				commit((board) => {
+					Object.assign(found(board.learning, id), { stopped, next, touchedAt: Date.now() });
+					return null;
+				}, ctx),
+			removeLearning: ({ id }, ctx) =>
+				commit((board) => {
+					found(board.learning, id);
+					board.learning = board.learning.filter((each) => each.id !== id);
+					return null;
+				}, ctx),
+			linkChat: ({ id, chat }, ctx) =>
+				commit((board) => {
+					const item = found([...board.goals, ...board.learning, ...board.projects], id);
+					if (chat === undefined) delete item.chat;
+					else item.chat = chat;
 					return null;
 				}, ctx),
 			addProject: ({ name, next }, ctx) =>

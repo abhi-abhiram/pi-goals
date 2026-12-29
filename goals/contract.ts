@@ -1,4 +1,4 @@
-// The goals kind (`abhi.goals.board`), one board in Pi: goals, books and projects, and one method per change. Read for a
+// The goals kind (`abhi.goals.board`), one board in Pi: goals, books, learning and projects, and one method per change. Read for a
 // Viewer; Write for a Participant, which a session's agents are, so "add this to my goals" works in any session.
 import {
 	arr,
@@ -11,6 +11,7 @@ import {
 	obj,
 	opt,
 	participant,
+	type SessionId,
 	type Static,
 	str,
 	union,
@@ -20,7 +21,7 @@ import { messages } from "./messages.ts";
 import { goalsPlugin } from "./plugin.ts";
 
 /** How many of each may be active at once: few enough to act on. */
-export const LIMITS = { week: 3, month: 2, books: 2, projects: 3 } as const;
+export const LIMITS = { week: 3, month: 2, books: 2, learning: 3, projects: 3 } as const;
 
 export const BoardView = goalsPlugin.view("board");
 export const GoalsApp = goalsPlugin.view("app");
@@ -32,6 +33,11 @@ export const Day = str({ pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" });
 export const GoalKindName = union([lit("week"), lit("month")]);
 /** `carried`: unfinished, and continued as a new goal in a later period. */
 export const GoalStatus = union([lit("open"), lit("done"), lit("dropped"), lit("carried")]);
+
+/** Where a book opens: a web page, or a note or file in Obsidian. No other scheme, as the page makes it a link. */
+const BookLink = str({ pattern: "^(https?|obsidian)://[^\\s]+$", max: 2_000 });
+/** The chat an item is worked on in, which its button opens. */
+const Chat = str<SessionId>({ pattern: "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$" });
 
 /** How far a goal that is counted has come: 1 of 2 runs. */
 export const Progress = obj({ done: int({ min: 0, max: 100_000 }), of: int({ min: 1, max: 100_000 }) });
@@ -49,18 +55,30 @@ export const Goal = obj({
 	slips: int(),
 	progress: opt(Progress),
 	from: opt(str()),
+	chat: opt(Chat),
 });
 export type Goal = Static<typeof Goal>;
 
 /** `by`: the day to finish it. */
-export const Book = obj({ id: str(), title: Text, pages: Pages, page: Page, by: Day });
+export const Book = obj({ id: str(), title: Text, pages: Pages, page: Page, by: Day, link: opt(BookLink) });
 export type Book = Static<typeof Book>;
 
+/** Something being learned. `stopped`: where they paused (`""`: not started); `next`: what comes then. */
+export const Learning = obj({
+	id: str(),
+	topic: Text,
+	stopped: str({ max: 200 }),
+	next: Text,
+	touchedAt: EpochMs,
+	chat: opt(Chat),
+});
+export type Learning = Static<typeof Learning>;
+
 /** `next`: the next action. */
-export const Project = obj({ id: str(), name: Text, next: Text, touchedAt: EpochMs });
+export const Project = obj({ id: str(), name: Text, next: Text, touchedAt: EpochMs, chat: opt(Chat) });
 export type Project = Static<typeof Project>;
 
-export const Board = obj({ goals: arr(Goal), books: arr(Book), projects: arr(Project) });
+export const Board = obj({ goals: arr(Goal), books: arr(Book), learning: arr(Learning), projects: arr(Project) });
 export type Board = Static<typeof Board>;
 
 /** A time of day: `08:30`. */
@@ -94,10 +112,18 @@ export const boardMethods = {
 	setProgress: method(obj({ id: str(), progress: Progress })),
 	/** Continues an unfinished goal in the next period (the current one, for a goal of the past); answers the new id. */
 	carryGoal: method(Id, str()),
-	addBook: method(obj({ title: Text, pages: Pages, by: Day }), str()),
+	addBook: method(obj({ title: Text, pages: Pages, by: Day, link: opt(BookLink) }), str()),
 	editBook: method(obj({ id: str(), title: Text, pages: Pages, by: Day })),
+	/** Sets where the book opens; without a `link` it opens nowhere. */
+	linkBook: method(obj({ id: str(), link: opt(BookLink) })),
 	logPage: method(obj({ id: str(), page: Page })),
 	removeBook: method(Id),
+	addLearning: method(obj({ topic: Text, next: Text, chat: opt(Chat) }), str()),
+	/** Notes where they stopped and what comes next. */
+	pauseLearning: method(obj({ id: str(), stopped: Text, next: Text })),
+	removeLearning: method(Id),
+	/** Sets the chat a goal, a project or something being learned opens; without a `chat` it opens none. */
+	linkChat: method(obj({ id: str(), chat: opt(Chat) })),
 	addProject: method(obj({ name: Text, next: Text }), str()),
 	/** Sets the next action, which marks the project as worked on. */
 	setNext: method(obj({ id: str(), next: Text })),
@@ -131,8 +157,13 @@ export const BoardKind = goalsPlugin.thing("board", {
 				"carryGoal",
 				"addBook",
 				"editBook",
+				"linkBook",
 				"logPage",
 				"removeBook",
+				"addLearning",
+				"pauseLearning",
+				"removeLearning",
+				"linkChat",
 				"addProject",
 				"setNext",
 				"removeProject",

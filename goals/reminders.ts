@@ -89,6 +89,8 @@ export function brief(board: Board, now: number, schedule: Schedule): Message {
 		if (pages > 0)
 			lines.push(`📖 Read ${count(pages, "page")} of ${book.title}${book.by < day ? " (past its date)" : ""}`);
 	}
+	const paused = board.learning.toSorted((a, b) => b.touchedAt - a.touchedAt)[0];
+	if (paused !== undefined) lines.push(`🎓 ${paused.topic}: ${paused.next}`);
 	// One project a day, in turn; one left alone for a week goes first.
 	const { projects } = board;
 	const oldest = projects.toSorted((a, b) => a.touchedAt - b.touchedAt)[0];

@@ -16,7 +16,7 @@ const SCHEDULE: Schedule = {
 	review: { on: true, day: 0, at: "17:00" },
 };
 const NEVER = { brief: "", review: "" };
-const EMPTY: Board = { goals: [], books: [], projects: [] };
+const EMPTY: Board = { goals: [], books: [], learning: [], projects: [] };
 const goal = (more: Partial<Goal>): Goal => ({
 	id: "g",
 	kind: "week",
@@ -120,6 +120,7 @@ describe("the messages", () => {
 			{
 				goals: [goal({}), goal({ id: "h", text: "Ship it", status: "done" })],
 				books: [{ id: "b", title: "Dune", pages: 100, page: 90, by: "2026-12-28" }],
+				learning: [],
 				projects: [{ id: "p", name: "Garden", next: "Order seeds", touchedAt: now as EpochMs }],
 			},
 			now,
@@ -127,6 +128,19 @@ describe("the messages", () => {
 		);
 		assert.equal(title, "☀️ 1 goal left this week");
 		assert.equal(body, "🎯 Run twice\n📖 Read 2 pages of Dune\n🛠️ Garden: Order seeds");
+	});
+	it("names what was learned last, and what comes next", () => {
+		const now = ist("2026-12-28", "08:00");
+		const at = (id: string, touchedAt: number) => ({
+			id,
+			topic: id,
+			stopped: "Lesson 1",
+			next: "Lesson 2",
+			touchedAt: touchedAt as EpochMs,
+		});
+		const { body } = brief({ ...EMPTY, learning: [at("Rust", now - 2), at("Chess", now - 1)] }, now, SCHEDULE);
+		assert.ok(body.includes("🎓 Chess: Lesson 2"), body);
+		assert.ok(!body.includes("Rust"), body);
 	});
 	it("calls out a project left alone for a week", () => {
 		const now = ist("2026-12-24", "08:00");
