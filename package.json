@@ -6,7 +6,8 @@
 	"chord": {
 		"plugins": [
 			"push",
-			"goals"
+			"goals",
+			"sessions"
 		]
 	},
 	"engines": {
