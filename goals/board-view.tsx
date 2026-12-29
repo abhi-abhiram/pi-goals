@@ -1,11 +1,13 @@
 // The board's page, to look at only (goals are set by telling an agent): the current goals and their progress, reading,
-// projects, and how past weeks and months ended.
-import { Button, Container, Heading, Meter, Stack, Text } from "@earendil-works/elanor-react";
-import { ErrorLine, type ThingViewProps, useAction, useMessages } from "@earendil-works/pi-roam/v1/web";
+// learning and projects, each with a button to where it is done, and how past weeks and months ended.
+import { Button, ButtonLink, Container, Heading, Meter, Stack, Text } from "@earendil-works/elanor-react";
+import type { SessionId } from "@earendil-works/pi-roam/v1";
+import { CodingApp } from "@earendil-works/pi-roam/v1/coding";
+import { ErrorLine, type ThingViewProps, useAction, useLinks, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { type ReactNode, useEffect, useState } from "react";
 import { DeviceNotifications } from "../push/contract.web.tsx";
 import { clock, nextPeriod, ownZone, periodOf } from "./calendar.ts";
-import type { Board, BoardKind, Book, Goal, Schedule } from "./contract.ts";
+import type { Board, BoardKind, Book, Goal, Learning, Project, Schedule } from "./contract.ts";
 import styles from "./goals.module.css";
 import { messages } from "./messages.ts";
 import { goalsOf, type Past, pagesToday, pastPeriods, undecided } from "./reminders.ts";
@@ -17,13 +19,17 @@ export const BOARD_READ = ["board", "schedule"] as const;
 const PAST_STEP = 6;
 
 export function BoardPage({ held }: ThingViewProps<typeof BoardKind, typeof BOARD_READ>) {
-	const { t } = useMessages(messages);
+	const { t, locale } = useMessages(messages);
+	const { day } = clock(useNow(), held.data.schedule.timeZone);
 	return (
 		<Container>
 			<Stack gap="large" align="stretch" className={styles.app}>
-				<Heading level={1} size={2}>
-					{t("title")}
-				</Heading>
+				<Stack gap="xxSmall">
+					<Heading level={1} size={2}>
+						{t("today")}
+					</Heading>
+					<Text className={styles.quiet}>{longDay(day, locale)}</Text>
+				</Stack>
 				<DeviceNotifications when="off" />
 				<ZoneOffer held={held} />
 				<BoardScreen board={held.data.board} schedule={held.data.schedule} />
@@ -73,8 +79,9 @@ function BoardScreen({ board, schedule }: { readonly board: Board; readonly sche
 	const now = useNow();
 	const { day } = clock(now, schedule.timeZone);
 	const week = periodOf("week", day);
-	const { goals, books, projects } = board;
-	if (goals.length + books.length + projects.length === 0) return <Text className={styles.quiet}>{t("nothing")}</Text>;
+	const { goals, books, learning, projects } = board;
+	if (goals.length + books.length + learning.length + projects.length === 0)
+		return <Text className={styles.quiet}>{t("nothing")}</Text>;
 	const late = undecided(board, now, schedule).filter((goal) => goal.period < periodOf(goal.kind, day));
 	return (
 		<>
@@ -86,8 +93,6 @@ function BoardScreen({ board, schedule }: { readonly board: Board; readonly sche
 				</Part>
 			)}
 			<Goals title={t("thisWeek")} goals={goalsOf(board, "week", week)} />
-			<Goals title={t("nextWeek")} goals={goalsOf(board, "week", nextPeriod("week", week))} />
-			<Goals title={t("thisMonth")} goals={goalsOf(board, "month", periodOf("month", day))} />
 			{books.length > 0 && (
 				<Part title={t("reading")}>
 					{books.map((book) => (
@@ -95,16 +100,22 @@ function BoardScreen({ board, schedule }: { readonly board: Board; readonly sche
 					))}
 				</Part>
 			)}
-			{projects.length > 0 && (
-				<Part title={t("projects")}>
-					{projects.map(({ id, name, next }) => (
-						<Stack key={id} gap="xxSmall" className={styles.item}>
-							<Text>{name}</Text>
-							<Text className={styles.quiet}>{next}</Text>
-						</Stack>
+			{learning.length > 0 && (
+				<Part title={t("learning")}>
+					{learning.map((each) => (
+						<LearningLine key={each.id} learning={each} />
 					))}
 				</Part>
 			)}
+			{projects.length > 0 && (
+				<Part title={t("projects")}>
+					{projects.map((project) => (
+						<ProjectLine key={project.id} project={project} />
+					))}
+				</Part>
+			)}
+			<Goals title={t("thisMonth")} goals={goalsOf(board, "month", periodOf("month", day))} />
+			<Goals title={t("nextWeek")} goals={goalsOf(board, "week", nextPeriod("week", week))} />
 			<PastGoals past={pastPeriods(board, day)} />
 		</>
 	);
@@ -140,7 +151,7 @@ function Goals({ title, goals }: { readonly title: string; readonly goals: reado
 const doneIn = (goals: readonly Goal[]): number => goals.filter(({ status }) => status === "done").length;
 
 /** ✓ and ○ only help the eye: the words beside them say it too, for a done goal through its line's label. */
-function GoalLine({ goal: { text, status, progress, slips } }: { readonly goal: Goal }) {
+function GoalLine({ goal: { text, status, progress, slips, chat } }: { readonly goal: Goal }) {
 	const { t } = useMessages(messages);
 	const done = status === "done";
 	const more = [
@@ -149,29 +160,85 @@ function GoalLine({ goal: { text, status, progress, slips } }: { readonly goal: 
 		slips > 0 ? t("slipped", slips) : undefined,
 	].filter((each) => each !== undefined);
 	return (
-		<Stack gap="xxSmall" align="stretch" className={styles.item}>
+		<Item action={!done && chat && <ChatLink chat={chat} text={t("goOn")} label={t("goOnWith", text)} />}>
 			<Text>
 				<span aria-hidden="true">{done ? "✓ " : "○ "}</span>
 				<span className={done ? styles.done : undefined}>{text}</span>
 				{more.length > 0 && <span className={styles.quiet}> · {more.join(" · ")}</span>}
 			</Text>
 			{progress !== undefined && !done && <Bar label={text} value={progress.done} max={progress.of} />}
-		</Stack>
+		</Item>
 	);
 }
 
 function BookLine({ book, day }: { readonly book: Book; readonly day: string }) {
 	const { t, locale } = useMessages(messages);
-	const { title, page, pages, by } = book;
+	const { title, page, pages, by, link } = book;
 	const today = pagesToday(book, day);
 	return (
-		<Stack gap="xxSmall" align="stretch" className={styles.item}>
+		<Item action={link && today > 0 && <BookLink link={link} text={t("read")} label={t("readBook", title)} />}>
 			<Text>{title}</Text>
 			<Bar label={title} value={page} max={pages} />
 			<Text className={styles.quiet}>
 				{today === 0 ? t("bookDone") : t("pace", page, pages, today, shortDay(by, locale))}
 			</Text>
-		</Stack>
+		</Item>
+	);
+}
+
+function LearningLine({ learning: { topic, stopped, next, chat } }: { readonly learning: Learning }) {
+	const { t } = useMessages(messages);
+	return (
+		<Item action={chat && <ChatLink chat={chat} text={t("resume")} label={t("resumeTopic", topic)} />}>
+			<Text>{topic}</Text>
+			{stopped !== "" && <Text className={styles.quiet}>{t("stopped", stopped)}</Text>}
+			<Text className={styles.quiet}>{t("next", next)}</Text>
+		</Item>
+	);
+}
+
+function ProjectLine({ project: { name, next, chat } }: { readonly project: Project }) {
+	const { t } = useMessages(messages);
+	return (
+		<Item action={chat && <ChatLink chat={chat} text={t("goOn")} label={t("goOnWith", name)} />}>
+			<Text>{name}</Text>
+			<Text className={styles.quiet}>{next}</Text>
+		</Item>
+	);
+}
+
+/** One thing to do: what it is, and at its end the button to where it is done. */
+function Item({ action, children }: { readonly action?: ReactNode; readonly children: ReactNode }) {
+	return (
+		<div className={styles.row}>
+			<Stack gap="xxSmall" align="stretch" className={styles.item}>
+				{children}
+			</Stack>
+			{action}
+		</div>
+	);
+}
+
+type ActionProps = { readonly text: string; readonly label: string };
+
+/** Opens the chat for whoever may; the page host tells anyone else that they can't. */
+function ChatLink({ chat, text, label }: ActionProps & { readonly chat: SessionId }) {
+	const links = useLinks();
+	const href = links.href({ kind: "workspace", workspace: chat }, { kind: "app", app: CodingApp });
+	return (
+		<ButtonLink hierarchy="secondary" href={href} aria-label={label}>
+			{text}
+		</ButtonLink>
+	);
+}
+
+/** An app's link opens in place, as a new tab would stay behind empty. */
+function BookLink({ link, text, label }: ActionProps & { readonly link: string }) {
+	const web = /^https?:/.test(link) ? { target: "_blank", rel: "noopener" } : {};
+	return (
+		<ButtonLink hierarchy="secondary" href={link} aria-label={label} {...web}>
+			{text}
+		</ButtonLink>
 	);
 }
 
@@ -219,5 +286,12 @@ function PastGoals({ past }: { readonly past: readonly Past[] }) {
 
 const shortDay = (day: string, locale: string | undefined): string =>
 	new Date(`${day}T00:00:00Z`).toLocaleDateString(locale, { day: "numeric", month: "short", timeZone: "UTC" });
+const longDay = (day: string, locale: string | undefined): string =>
+	new Date(`${day}T00:00:00Z`).toLocaleDateString(locale, {
+		weekday: "long",
+		day: "numeric",
+		month: "long",
+		timeZone: "UTC",
+	});
 const monthName = (month: string, locale: string | undefined): string =>
 	new Date(`${month}-01T00:00:00Z`).toLocaleDateString(locale, { month: "long", year: "numeric", timeZone: "UTC" });

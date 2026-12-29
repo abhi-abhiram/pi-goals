@@ -6,6 +6,7 @@ const plural = (n: number, noun: string): string => `${n} ${noun}${n === 1 ? "" 
 export const messages = goalsPlugin.messages({
 	en: {
 		title: "Goals",
+		today: "Today",
 		tickRead: "Read",
 		tickWrite: "Change goals",
 		full: (limit: number) => `That's the limit of ${limit}. Finish, drop or remove one first.`,
@@ -19,6 +20,15 @@ export const messages = goalsPlugin.messages({
 		nextWeek: "Next week",
 		thisMonth: "This month",
 		reading: "Reading",
+		learning: "Learning",
+		read: "Read",
+		readBook: (title: string) => `Read ${title}`,
+		resume: "Resume",
+		resumeTopic: (topic: string) => `Resume ${topic}`,
+		goOn: "Continue",
+		goOnWith: (name: string) => `Continue ${name}`,
+		stopped: (at: string) => `Stopped at: ${at}`,
+		next: (what: string) => `Next: ${what}`,
 		projects: "Projects",
 		past: "Past goals",
 		undecided: "Left unfinished",

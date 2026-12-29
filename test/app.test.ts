@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { rm } from "node:fs/promises";
 import { afterEach, beforeEach, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT as context, type SessionId, until } from "@earendil-works/pi-roam/v1";
 import { type OpenedPage, openPage, owner, within } from "@earendil-works/pi-roam/v1/testing";
 import { clock, DAY_MS } from "../goals/calendar.ts";
 import { due } from "../goals/reminders.ts";
@@ -12,6 +12,9 @@ import { GoalsStore } from "../goals/store.ts";
 import { WORKER_PATH, WORKER_SCOPE } from "../push/own.ts";
 import { pluginsCopy } from "./plugins-copy.ts";
 
+const BOOK = "obsidian://open?vault=Personal&file=Books%2FDeep%20Work";
+const CHAT = "01a2bd6a-e17f-747c-af57-15bbf5af8315" as SessionId;
+
 let page: OpenedPage;
 let copy: string;
 beforeEach(async () => {
@@ -19,7 +22,7 @@ beforeEach(async () => {
 	const viewport = { width: 390, height: 844, phone: true };
 	page = await openPage({ plugins: [copy], as: owner, viewport }, context);
 	await page.open("/?app=abhi.goals.app");
-	await page.browser.wait(`document.querySelector("h1")?.textContent === "Goals"`);
+	await page.browser.wait(`[...document.querySelectorAll("h1")].some((e) => e.textContent === "Today")`);
 });
 afterEach(async () => {
 	await page?.close(context);
@@ -40,14 +43,25 @@ it("shows the goals set elsewhere, their progress, and how past weeks ended", as
 		await store.setProgress({ id: run, progress: { done: 1, of: 2 } }, ctx);
 		const ship = await store.addGoal({ kind: "week", when: "current", text: "Fix the signup form" }, ctx);
 		await store.setGoal({ id: ship, status: "done" }, ctx);
-		const book = await store.addBook({ title: "Deep Work", pages: 300, by: "2099-01-31" }, ctx);
+		const book = await store.addBook({ title: "Deep Work", pages: 300, by: "2099-01-31", link: BOOK }, ctx);
 		await store.logPage({ id: book, page: 80 }, ctx);
+		const topic = await store.addLearning({ topic: "Rust", next: "Ownership", chat: CHAT }, ctx);
+		await store.pauseLearning({ id: topic, stopped: "Borrowing", next: "Lifetimes" }, ctx);
 		await store.addProject({ name: "Portfolio", next: "Write the about page" }, ctx);
 		store.release();
 	}, context);
 	// Live: the page was open all along.
-	for (const text of ["1 of 2 done", "Run twice · 1 of 2", "Page 80 of 300", "Write the about page"])
+	for (const text of [
+		"1 of 2 done",
+		"Run twice · 1 of 2",
+		"Page 80 of 300",
+		"Write the about page",
+		"Stopped at: Borrowing",
+	])
 		await shows(text);
+	const href = (label: string) => page.browser.evaluate(`document.querySelector('a[aria-label="${label}"]').href`);
+	assert.equal(await href("Read Deep Work"), BOOK);
+	assert.ok(String(await href("Resume Rust")).includes(CHAT));
 	await shot("current");
 	// Two weeks on, by the page's clock alone.
 	await page.browser.call("Page.addScriptToEvaluateOnNewDocument", {
@@ -63,7 +77,7 @@ it("shows the goals set elsewhere, their progress, and how past weeks ended", as
 
 it("opens from the sidebar, which stays, on a desktop and a phone", async () => {
 	const goals = `[...document.querySelectorAll("button, a")].find((e) => e.textContent.trim() === "Goals")`;
-	const onPage = `document.querySelector("h1")?.textContent === "Goals"`;
+	const onPage = `[...document.querySelectorAll("h1")].some((e) => e.textContent === "Today")`;
 	await page.browser.size({ width: 1280, height: 800, phone: false });
 	await page.open("/?app=pi.coding.app");
 	await page.browser.wait(`${goals} !== undefined`);
