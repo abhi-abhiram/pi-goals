@@ -3,14 +3,17 @@
 import { createHash } from "node:crypto";
 import {
 	arr,
+	bool,
 	type Ctx,
 	EpochMs,
 	type FacetHost,
 	invalid,
+	map,
 	method,
 	nul,
 	obj,
 	opt,
+	PersonId,
 	type PiRoamPrincipal,
 	reportError,
 	str,
@@ -49,13 +52,30 @@ const Stored = pushPlugin.document("push", {
 	initial: () => ({ key: null, devices: [] }),
 });
 
+/**
+ * Whose each device is, by its id: the person signed in when it last opened Pi Roam. Apart from `Stored`, so an older
+ * version of this plugin still reads its devices. A device of nobody's gets only what goes to every device.
+ */
+const Owners = pushPlugin.document("owners", {
+	version: 1,
+	schema: obj({ of: map(PersonId) }),
+	persist: true,
+	checkpointWhen: () => true,
+	initial: () => ({ of: {} }),
+});
+
 export const PushStore = pushPlugin.local("store", {
 	version: 1,
 	params: {},
 	members: {
 		devices: arr(Device),
 		publicKey: method(obj({}), str()),
-		subscribe: method(Subscription),
+		/** Whose each device is, by its id; none for one that hasn't opened Pi Roam since that is kept. */
+		owners: map(PersonId),
+		/** Turns a device on, as `person`'s. */
+		subscribe: method(obj({ subscription: Subscription, person: PersonId })),
+		/** Makes a device that is on `person`'s; whether it is on. Only the browser itself has the whole subscription. */
+		claim: method(obj({ subscription: Subscription, person: PersonId }), bool()),
 		unsubscribe: method(obj({ id: str() })),
 		/** Sends to the devices `only`, or to all of them without it. */
 		deliver: method(obj({ message: PushMessage, only: opt(arr(str())) }), Delivery),
@@ -74,6 +94,7 @@ export function knownService(endpoint: string): boolean {
 export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(PushStore, (_params, self) => {
 		const stored = self.document(Stored);
+		const owners = self.document(Owners);
 		const secrets = self.get(Secrets, {});
 		const owner = self.get(OneThing, { kind: PushKind.name });
 		let making: Promise<string> | undefined;
@@ -87,15 +108,24 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 			}, ctx);
 			return keys.publicKey;
 		};
-		const remove = (id: string, ctx: Ctx<PiRoamPrincipal>) =>
-			stored.change((draft) => {
+		const remove = async (id: string, ctx: Ctx<PiRoamPrincipal>) => {
+			await stored.change((draft) => {
 				draft.devices = draft.devices.filter((device) => device.id !== id);
+			}, ctx);
+			await owners.change((draft) => {
+				delete draft.of[id];
+			}, ctx);
+		};
+		const own = (id: string, person: PersonId, ctx: Ctx<PiRoamPrincipal>) =>
+			owners.change((draft) => {
+				draft.of[id] = person;
 			}, ctx);
 
 		return {
 			devices: self.derive([stored], ([{ devices }]) =>
 				devices.map(({ id, label, addedAt }) => ({ id, label, addedAt })),
 			),
+			owners: self.derive([owners], ([{ of }]) => of),
 			publicKey: async (_args, ctx) => {
 				const key = stored.value.key;
 				if (key !== null) return key.public;
@@ -105,7 +135,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 				});
 				return making;
 			},
-			subscribe: async ({ endpoint, p256dh, auth, label }, ctx) => {
+			subscribe: async ({ subscription: { endpoint, p256dh, auth, label }, person }, ctx) => {
 				if (!knownService(endpoint))
 					throw invalid("args", "push: the subscription is of no known push service", {
 						message: messages.message("badDevice"),
@@ -117,7 +147,16 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 						{ id, label, addedAt: Date.now() as EpochMs, endpoint, p256dh, auth },
 					];
 				}, ctx);
+				await own(id, person, ctx);
 				return null;
+			},
+			claim: async ({ subscription: { endpoint, p256dh, auth }, person }, ctx) => {
+				const id = deviceId(endpoint);
+				const on = stored.value.devices.some(
+					(device) => device.id === id && device.p256dh === p256dh && device.auth === auth,
+				);
+				if (on && owners.value.of[id] !== person) await own(id, person, ctx);
+				return on;
 			},
 			unsubscribe: async ({ id }, ctx) => {
 				await remove(id, ctx);

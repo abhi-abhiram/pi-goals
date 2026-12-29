@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "abhi.session-notifications",
+	"version": "0.1.0",
+	"title": "Session notifications",
+	"description": "Tells your phone when a session is done, failed or needs you. A tap opens the session.",
+	"requires": ["abhi.push", "pi.sessions", "pi.preferences", "pi.coding"]
+}

@@ -1,10 +1,18 @@
 // The push plugin on the server: its thing, the sender other plugins call, and the service worker's script.
-import { contribute, defineFacet } from "@earendil-works/pi-roam/v1";
+import {
+	allow,
+	constant,
+	contribute,
+	defineFacet,
+	deny,
+	forbidden,
+	type PiRoamPrincipal,
+} from "@earendil-works/pi-roam/v1";
 import { Http, type HttpRoute, thingServer } from "@earendil-works/pi-roam/v1/server";
 import { ART } from "./art.ts";
 import { PushSender } from "./contract.server.ts";
 import { PushKind } from "./contract.ts";
-import { WORKER_PATH } from "./own.ts";
+import { MyDevices, WORKER_PATH } from "./own.ts";
 import { pushPlugin } from "./plugin.ts";
 import { PushStore, serveStore } from "./store.ts";
 import { WORKER_SCRIPT } from "./worker-script.ts";
@@ -30,22 +38,52 @@ const PICTURES = Object.entries(ART).map(
 		[pushPlugin.route(`${name}.png`), served("image/png", "max-age=86400", Buffer.from(base64, "base64"))] as const,
 );
 
+const NOT_PERSON = deny("push: only people have devices");
+
+/** Turning a device on is a people's right (`edit`), so its caller is one. */
+function personOf(principal: PiRoamPrincipal | undefined) {
+	if (principal?.kind !== "person") throw forbidden("push: only people have devices");
+	return principal.person;
+}
+
 export default defineFacet((host) => {
 	serveStore(host);
 	host.serve(PushSender, (_params, self) => {
 		const store = self.get(PushStore, {});
 		return {
+			persons: self.derive([store.devices, store.owners], ([devices, owners]) => [
+				...new Set(devices.flatMap(({ id }) => owners[id] ?? [])),
+			]),
 			send: (message, ctx) => store.deliver({ message }, ctx),
+			sendTo: ({ message, persons }, ctx) => {
+				const owners = store.owners.value;
+				const only = Object.keys(owners).filter((id) => persons.includes(owners[id]!));
+				return store.deliver({ message, only }, ctx);
+			},
 			resend: ({ message, devices }, ctx) => store.deliver({ message, only: devices }, ctx),
 		};
 	});
+	host.serve(
+		MyDevices,
+		(_params, _principal, { person }, self) => {
+			const store = self.get(PushStore, {});
+			return {
+				ids: self.derive([store.owners], ([owners]) => Object.keys(owners).filter((id) => owners[id] === person)),
+				claim: (subscription, ctx) => store.claim({ subscription, person }, ctx),
+			};
+		},
+		{
+			admit: (_params, principal) =>
+				constant(principal.kind === "person" ? allow({ person: principal.person }) : NOT_PERSON),
+		},
+	);
 	thingServer(host, PushKind, {
 		implement: ({ self }) => {
 			const store = self.get(PushStore, {});
 			return {
 				devices: () => store.devices,
 				publicKey: (args, ctx) => store.publicKey(args, ctx),
-				subscribe: (args, ctx) => store.subscribe(args, ctx),
+				subscribe: (subscription, ctx) => store.subscribe({ subscription, person: personOf(ctx.principal) }, ctx),
 				unsubscribe: (args, ctx) => store.unsubscribe(args, ctx),
 				send: async (message, ctx) => {
 					const { devices, sent } = await store.deliver({ message }, ctx);

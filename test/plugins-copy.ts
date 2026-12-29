@@ -13,7 +13,7 @@ const NOT_COPIED = /node_modules\/(@earendil-works|@biomejs|@typescript|typescri
 /** Copies the plugins to a new folder, the caller's to remove. */
 export async function pluginsCopy(): Promise<string> {
 	const copy = await mkdtemp(join(tmpdir(), "pi-goals-"));
-	for (const part of ["package.json", "push", "goals", "node_modules"])
+	for (const part of ["package.json", "push", "goals", "sessions", "node_modules"])
 		await cp(join(ROOT, part), join(copy, part), { recursive: true, filter: (path) => !NOT_COPIED.test(path) });
 	return copy;
 }

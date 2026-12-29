@@ -35,7 +35,18 @@ export async function subscribeDevice(publicKey: string) {
 	await activated(registration);
 	// A subscription made with another key can't be used by this server.
 	await (await registration.pushManager.getSubscription())?.unsubscribe();
-	const made = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: publicKey });
+	return described(
+		await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: publicKey }),
+	);
+}
+
+/** This browser's subscription as the server keeps it, or `null` while it has none. */
+export async function thisSubscription() {
+	const current = await subscription();
+	return current === null ? null : described(current);
+}
+
+function described(made: PushSubscription) {
 	const { endpoint, keys } = made.toJSON();
 	if (endpoint === undefined || keys?.p256dh === undefined || keys.auth === undefined)
 		throw new Error("the browser gave an incomplete subscription");
