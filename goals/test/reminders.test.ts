@@ -4,7 +4,7 @@ import { describe, it } from "node:test";
 import type { EpochMs } from "@earendil-works/pi-roam/v1";
 import { addDays, clock, isDay, isZone, nextPeriod, periodOf } from "../calendar.ts";
 import type { Board, Goal, Schedule } from "../contract.ts";
-import { brief, due, pagesToday, review, undecided } from "../reminders.ts";
+import { brief, cardOf, cardOver, due, pagesToday, review, undecided } from "../reminders.ts";
 
 /** India's time zone, half an hour off UTC's hours; `2026-12-27` is a Sunday. */
 const ZONE = "Asia/Kolkata";
@@ -143,5 +143,28 @@ describe("the messages", () => {
 		const { title, body } = review(board, ist("2026-12-27", "17:00"), SCHEDULE);
 		assert.equal(title, "🌙 Weekly review: 1 of 2 done");
 		assert.match(body, /Run twice/);
+	});
+});
+
+describe("a chat's card", () => {
+	const day = "2026-12-27";
+	const board: Board = {
+		...EMPTY,
+		books: [{ id: "b", title: "Piranesi", pages: 100, page: 60, by: "2026-12-30" }],
+		projects: [{ id: "p", name: "Site", next: "Draft", touchedAt: ist(day, "07:00") as EpochMs }],
+	};
+	it("keeps the page to reach that day, and no words of the goals", () => {
+		assert.deepEqual(cardOf("brief", board, ist(day, "08:00"), SCHEDULE), {
+			kind: "brief",
+			day,
+			books: [{ id: "b", pages: 10, to: 70 }],
+			project: "p",
+		});
+	});
+	it("is over the next day, a brief once the review is open", () => {
+		const card = (kind: "brief" | "review") => cardOf(kind, board, ist(day, "08:00"), SCHEDULE);
+		const over = (kind: "brief" | "review", at: number) => cardOver(card(kind), at, SCHEDULE);
+		assert.deepEqual([over("brief", ist(day, "16:59")), over("brief", ist(day, "17:00"))], [false, true]);
+		assert.deepEqual([over("review", ist(day, "23:59")), over("review", ist("2026-12-28", "00:00"))], [false, true]);
 	});
 });
