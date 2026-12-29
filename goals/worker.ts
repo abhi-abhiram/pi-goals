@@ -3,11 +3,13 @@ import { agentTool, defineFacet, obj, str, Workspace } from "@earendil-works/pi-
 import { chord } from "@earendil-works/pi-roam/v1/worker";
 import { answered, defineTool, getThingWith, thingTools } from "@earendil-works/pi-roam/v1/worker/harness";
 import { clock, periodOf } from "./calendar.ts";
+import { serveCards } from "./card-worker.ts";
 import { Board, BoardId, BoardKind, boardMethods, Schedule } from "./contract.ts";
 
 const BOARD_FROM = `\`board\`: the \`thing\` of the row whose \`kind\` is "abhi__goals__board" in ${agentTool(Workspace.name, "things")}({})`;
 
-export default defineFacet((_host, self) => {
+export default defineFacet((host, self) => {
+	serveCards(host);
 	thingTools(self, BoardKind, {
 		description:
 			"The person's goals, which they set by telling you in plain words: up to 3 a week and 2 a month, 2 books being read, 3 active projects. Break a big aim into a monthly goal and small weekly ones that can be finished this week, show them the breakdown, and save it once they agree; progress they report, save at once. Add nothing they didn't ask for.",
@@ -49,6 +51,11 @@ export default defineFacet((_host, self) => {
 				"setSchedule",
 				"set-schedule",
 				"Changes when reminders come, only what it names: the time zone (Europe/Paris), the daily `brief` and the weekly `review` (`on`, `at` as 08:30, and the review's `day`, 0 for Sunday).",
+			),
+			change(
+				"briefHere",
+				"brief-here",
+				'Brings the daily brief and the weekly review to this chat as a card, and has their notifications open it (`here: true`: "send my brief here", which moves them from any other chat); `here: false` ends that.',
 			),
 		],
 	});

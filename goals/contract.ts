@@ -8,9 +8,11 @@ import {
 	int,
 	lit,
 	method,
+	nul,
 	obj,
 	opt,
 	participant,
+	SessionId,
 	type Static,
 	str,
 	union,
@@ -74,6 +76,9 @@ export const Review = obj({ on: bool(), day: Weekday, at: Time });
 export const Schedule = obj({ timeZone: str(), chosen: bool(), brief: Brief, review: Review });
 export type Schedule = Static<typeof Schedule>;
 
+/** The chat whose card shows the brief and the review, and which their notifications open; `null`: none. */
+export const BriefChat = union([SessionId, nul()]);
+
 const Id = obj({ id: str() });
 
 export const boardMethods = {
@@ -110,16 +115,18 @@ export const boardMethods = {
 			review: opt(obj({ on: opt(bool()), day: opt(Weekday), at: opt(Time) })),
 		}),
 	),
+	/** Brings the brief and the review to the chat whose agent asks, or no longer; a person can only end it. */
+	briefHere: method(obj({ here: bool() })),
 };
 
 export const BoardKind = goalsPlugin.thing("board", {
 	version: 1,
 	seed: { name: "Goals", input: {} },
 	input: obj({}),
-	state: { board: Board, schedule: Schedule },
+	state: { board: Board, schedule: Schedule, chat: BriefChat },
 	methods: boardMethods,
 	ticks: {
-		read: { label: messages.message("tickRead"), gives: ["board", "schedule"], atLeast: viewer },
+		read: { label: messages.message("tickRead"), gives: ["board", "schedule", "chat"], atLeast: viewer },
 		write: {
 			label: messages.message("tickWrite"),
 			gives: [
@@ -137,6 +144,7 @@ export const BoardKind = goalsPlugin.thing("board", {
 				"setNext",
 				"removeProject",
 				"setSchedule",
+				"briefHere",
 			],
 			atLeast: participant,
 		},
