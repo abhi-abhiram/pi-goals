@@ -1,20 +1,30 @@
 // The board's settings: its time zone, and when the daily brief and the weekly review come. An agent changes the same
 // ones from a chat.
-import { Dropdown, Input, Stack, Switch, Text } from "@earendil-works/elanor-react";
-import { ErrorLine, type ThingSettingsProps, useAction, useMessages } from "@earendil-works/pi-roam/v1/web";
+import { Button, Dropdown, Input, Stack, Switch, Text } from "@earendil-works/elanor-react";
+import {
+	ErrorLine,
+	type ThingSettingsProps,
+	useAction,
+	useMessages,
+	useTargetNames,
+} from "@earendil-works/pi-roam/v1/web";
 import { useState } from "react";
 import { ZoneOffer } from "./board-view.tsx";
 import type { BoardKind } from "./contract.ts";
 import styles from "./goals.module.css";
 import { messages } from "./messages.ts";
 
-export const SETTINGS_READ = ["board", "schedule"] as const;
+export const SETTINGS_READ = ["board", "schedule", "chat"] as const;
 
 const WEEKDAYS = [1, 2, 3, 4, 5, 6, 0];
 
 export function GoalsSettings({ held, readOnly }: ThingSettingsProps<typeof BoardKind, typeof SETTINGS_READ>) {
 	const { t, locale } = useMessages(messages);
 	const { timeZone, brief, review } = held.data.schedule;
+	const { chat } = held.data;
+	const names = useTargetNames({ workspaces: chat === null ? [] : [chat] }).workspaces;
+	const named = chat === null ? undefined : names.get(chat);
+	const chatName = named?.present ? named.name : undefined;
 	const write = readOnly ? undefined : held.can.write;
 	const action = useAction(held);
 	type Change = Parameters<NonNullable<typeof write>["setSchedule"]>[0];
@@ -69,6 +79,21 @@ export function GoalsSettings({ held, readOnly }: ThingSettingsProps<typeof Boar
 				)}
 			</Stack>
 			<Text className={styles.quiet}>{t("timeHint")}</Text>
+			<Stack gap="xSmall">
+				<Text>{t("briefChat")}</Text>
+				<Text className={styles.quiet}>
+					{chat === null ? t("noChat") : chatName === undefined ? t("hiddenChat") : t("inChat", chatName)}
+				</Text>
+				{chat !== null && write !== undefined && (
+					<Button
+						hierarchy="secondary"
+						pending={action.pending}
+						onClick={() => action.run((ctx) => write.briefHere({ here: false }, ctx))}
+					>
+						{t("stopChat")}
+					</Button>
+				)}
+			</Stack>
 			<ErrorLine text={action.error} />
 		</Stack>
 	);

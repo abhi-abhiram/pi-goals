@@ -18,3 +18,23 @@
 .quiet {
 	color: var(--semantic-color-text-secondary);
 }
+
+.card {
+	display: grid;
+	gap: var(--semantic-dimension-space-gap-small);
+	border: 1px solid var(--semantic-color-border-primary);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-fill-secondary);
+}
+
+.cardHead {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-medium);
+}
+
+/* The track's own colour is the card's. */
+.card .track {
+	background: var(--semantic-color-border-secondary);
+}
