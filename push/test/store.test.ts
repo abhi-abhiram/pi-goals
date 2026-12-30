@@ -1,7 +1,7 @@
 // Which push addresses the server will post to, and a device's name.
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { deviceLabel } from "../device.ts";
+import { deviceLabel, isComputer } from "../device.ts";
 import { deviceId, knownService } from "../store.ts";
 
 it("posts only to the browsers' push services, over HTTPS", () => {
@@ -24,4 +24,8 @@ it("posts only to the browsers' push services, over HTTPS", () => {
 it("names a device by the hash of its address", () => {
 	assert.equal(deviceId("abc"), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
 	assert.equal(deviceLabel("Mozilla/5.0 (Linux; Android 16; Pixel) Chrome/140 Mobile Safari/537.36"), "Android phone");
+	assert.equal(isComputer("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/156 Safari/537.36", 0), true);
+	// An iPad says it is a Mac, but has a touch screen.
+	assert.equal(isComputer("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Version/19 Safari/605", 5), false);
+	assert.equal(isComputer("Mozilla/5.0 (Linux; Android 16; Pixel) Chrome/140 Mobile Safari/537.36", 5), false);
 });

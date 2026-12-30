@@ -22,6 +22,16 @@ export const InFront = noticesPlugin.remote(
 	{ linger: false },
 );
 
+/**
+ * Held by a page open on a computer, in front or not, while its person is at that computer as far as the browser tells;
+ * `device` is that browser's push device. What is for them goes there, not to their phone.
+ */
+export const AtDesk = noticesPlugin.remote(
+	"at-desk",
+	{ version: 1, params: { device: str() }, hostAddress: () => Server(), admission: obj({}), state: {} },
+	{ linger: false },
+);
+
 /** Session `session`'s worker tells the server that an agent there asked a person something. */
 export const SessionAsks = noticesPlugin.remote("asks", {
 	version: 1,

@@ -55,9 +55,11 @@ export default defineFacet((host) => {
 				...new Set(devices.flatMap(({ id }) => owners[id] ?? [])),
 			]),
 			send: (message, ctx) => store.deliver({ message }, ctx),
-			sendTo: ({ message, persons }, ctx) => {
+			sendTo: ({ message, persons, devices }, ctx) => {
 				const owners = store.owners.value;
-				const only = Object.keys(owners).filter((id) => persons.includes(owners[id]!));
+				const only = Object.keys(owners).filter(
+					(id) => persons.includes(owners[id]!) && (devices === undefined || devices.includes(id)),
+				);
 				return store.deliver({ message, only }, ctx);
 			},
 			resend: ({ message, devices }, ctx) => store.deliver({ message, only: devices }, ctx),

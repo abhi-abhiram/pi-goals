@@ -22,7 +22,7 @@ import { ServerRuntime, serveSelections } from "@earendil-works/pi-roam/v1/serve
 import { SessionRemoved } from "@earendil-works/pi-roam/v1/server/sessions";
 import { SessionSummary, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { Notifier, serveNotifier } from "./notifier.ts";
-import { InFront, MyNotices, SessionAsks } from "./own.ts";
+import { AtDesk, InFront, MyNotices, SessionAsks } from "./own.ts";
 import { noticesPlugin } from "./plugin.ts";
 import { NoticesStore, serveStore } from "./store.ts";
 import { type SessionFacts, Turns } from "./turns.ts";
@@ -58,9 +58,10 @@ export default defineFacet((host, self) => {
 				constant(principal.kind === "person" ? allow({ person: principal.person }) : NOT_PERSON),
 		},
 	);
-	host.serve(InFront, () => ({}), {
-		admit: (_params, principal) => constant(principal.kind === "person" ? allow({}) : NOT_PERSON),
-	});
+	for (const Said of [InFront, AtDesk])
+		host.serve(Said, () => ({}), {
+			admit: (_params, principal) => constant(principal.kind === "person" ? allow({}) : NOT_PERSON),
+		});
 	host.serve(
 		SessionAsks,
 		({ session }, _principal, _admitted, self) => {

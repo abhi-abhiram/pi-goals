@@ -29,7 +29,8 @@ import {
 	testModelProvider,
 	testServer,
 } from "@earendil-works/pi-roam/v1/testing";
-import { InFront, MyNotices } from "../sessions/own.ts";
+import { deviceId, PushStore } from "../push/store.ts";
+import { AtDesk, InFront, MyNotices } from "../sessions/own.ts";
 import { type Arrived, fakePush } from "./fake-push.ts";
 import { pluginsCopy } from "./plugins-copy.ts";
 
@@ -212,6 +213,37 @@ it("leaves out who has the session open in front, not who has it open behind", a
 	}
 });
 
+it("tells who has Pi Roam open on a computer there alone, and on the phone once they are away", async () => {
+	const to = await session(["One", "Two", "Three"]);
+	await asServer((ctx) => push.turnOn("ann-mac", ann.person, ctx));
+	const page = await t.client(ann, context);
+	const device = (name: string) => deviceId(`https://fcm.googleapis.com/fcm/send/${name}`);
+	try {
+		await page.root(async (ctx) => {
+			const mac = await ctx.get(AtDesk, { device: device("ann-mac") });
+			await send(to);
+			await carls(1);
+			await eventually(() => gotBy("ann-mac").length === 1);
+			assert.deepEqual(gotBy("ann-phone"), []);
+			mac.release();
+			await send(to);
+			await eventually(() => gotBy("ann-phone").length === 1);
+			// A device that is off, or another person's, takes nothing: the phone gets it.
+			const wrong = await ctx.get(AtDesk, { device: device("carl-phone") });
+			await send(to);
+			await eventually(() => gotBy("ann-phone").length === 2);
+			wrong.release();
+		}, context);
+	} finally {
+		await page.close(context);
+		await asServer(async (ctx) => {
+			const store = await ctx.get(PushStore, {});
+			await store.unsubscribe({ id: device("ann-mac") }, ctx);
+			store.release();
+		});
+	}
+});
+
 it("says nothing of a run a person stopped, or one a plugin started", async () => {
 	const to = await session([callAnswer("bash", { command: "sleep 60" }), "Two", "Three"]);
 	await send(to);
@@ -278,6 +310,10 @@ it("follows a person's switch and their muted sessions", async () => {
 		await page.close(context);
 	}
 });
+
+async function eventually(is: () => boolean): Promise<void> {
+	while (!is()) await new Promise((done) => setTimeout(done, 20));
+}
 
 /** Waits until nothing runs in `session`, its last run ended as `state`. */
 async function idle(session: SessionId, state: "none" | "failed" = "none"): Promise<void> {

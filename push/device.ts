@@ -85,6 +85,12 @@ function activated(registration: ServiceWorkerRegistration): Promise<void> {
 	});
 }
 
+/** Whether a browser runs on a computer, not a phone or tablet. An iPad's names a Mac, but a Mac has no touch screen. */
+export function isComputer(agent: string, touchPoints: number): boolean {
+	const label = deviceLabel(agent);
+	return label === "Windows PC" || label === "Linux PC" || (label === "Mac" && touchPoints === 0);
+}
+
 /** A short name for a device: "Android phone", "Mac". */
 export function deviceLabel(agent: string): string {
 	if (/android/i.test(agent)) return /mobile/i.test(agent) ? "Android phone" : "Android tablet";

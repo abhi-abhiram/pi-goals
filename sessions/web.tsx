@@ -1,13 +1,14 @@
 // The session notifications on the page: a section in a person's settings, Mute in a session's menu, and saying whether
-// this window is in front.
+// this window is in front and its person at this computer.
 import { type Context, defineFacet, type SessionId, sessionOf, Translations } from "@earendil-works/pi-roam/v1";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { InboxIcon, pageHold, useHeld } from "@earendil-works/pi-roam/v1/web";
 import { CodingRailActions, type RailAction, type RailRow } from "@earendil-works/pi-roam/v1/web/coding";
 import { preferenceSection } from "@earendil-works/pi-roam/v1/web/preferences";
 import { useEffect, useSyncExternalStore } from "react";
+import { useAtComputer, useThisComputer } from "./at-desk.ts";
 import { messages } from "./messages.ts";
-import { InFront, MyNotices } from "./own.ts";
+import { AtDesk, InFront, MyNotices } from "./own.ts";
 import { noticesPlugin } from "./plugin.ts";
 import { NoticesSection } from "./section.tsx";
 
@@ -25,6 +26,11 @@ export default defineFacet((_host, self) => {
 	});
 	pageHold(self, function InFrontHold() {
 		useHeld(InFront, useSyncExternalStore(followFront, isFront) ? {} : undefined, []);
+		return null;
+	});
+	pageHold(self, function AtDeskHold() {
+		const device = useThisComputer();
+		useHeld(AtDesk, useAtComputer() && device !== undefined ? { device } : undefined, []);
 		return null;
 	});
 	const muting = (mute: boolean): RailAction => ({

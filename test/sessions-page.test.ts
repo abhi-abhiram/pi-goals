@@ -9,8 +9,8 @@ import { SessionPresence, SessionWorkspace } from "@earendil-works/pi-roam/v1/se
 import { ids, type OpenedPage, openPage, owner, within } from "@earendil-works/pi-roam/v1/testing";
 import { PushSender } from "../push/contract.server.ts";
 import { WORKER_PATH, WORKER_SCOPE } from "../push/own.ts";
-import { PushStore } from "../push/store.ts";
-import { InFront } from "../sessions/own.ts";
+import { deviceId, PushStore } from "../push/store.ts";
+import { AtDesk, InFront } from "../sessions/own.ts";
 import { NoticesStore } from "../sessions/store.ts";
 import { pluginsCopy } from "./plugins-copy.ts";
 
@@ -129,4 +129,70 @@ it("makes a device turned on earlier the signed-in person's when it opens Pi Roa
 		await until(sender.persons, (persons) => persons.join() === person, within("the claim", ctx));
 		sender.release();
 	});
+});
+
+it("says its person is at this computer while the page is open, also behind, until they are away", async () => {
+	const { browser } = page;
+	await browser.size({ width: 1280, height: 800, phone: false });
+	const keys = { p256dh: "a2V5", auth: "YXV0aA" };
+	const endpoint = "https://jmt17.google.com/fcm/send/mac";
+	const { person } = await owner(page.server, context);
+	await asServer(async (ctx) => {
+		const store = await ctx.get(PushStore, {});
+		await store.subscribe({ subscription: { endpoint, ...keys, label: "Mac" }, person }, ctx);
+		store.release();
+	});
+	await page.open("/");
+	await browser.evaluate(
+		`navigator.serviceWorker.register(${JSON.stringify(WORKER_PATH)}, { scope: ${JSON.stringify(WORKER_SCOPE)} }).then(() => true)`,
+	);
+	// The subscription is made up, as above; so is what the system says of its keys and screen.
+	await browser.call("Page.addScriptToEvaluateOnNewDocument", {
+		source: `PushManager.prototype.getSubscription = async () => ({
+			endpoint: "${endpoint}", toJSON: () => (${JSON.stringify({ endpoint, keys })}),
+		});
+		Object.defineProperty(Notification, "permission", { get: () => "granted" });
+		{
+			const status = Object.assign(new EventTarget(), { state: "prompt" });
+			const query = navigator.permissions.query.bind(navigator.permissions);
+			navigator.permissions.query = async (asked) => (asked.name === "idle-detection" ? status : query(asked));
+			window.IdleDetector = class extends EventTarget {
+				userState = "active";
+				screenState = "unlocked";
+				static requestPermission = async () => {
+					status.state = "granted";
+					status.dispatchEvent(new Event("change"));
+					return "granted";
+				};
+				start = async () => {
+					window.idle = (userState, screenState) => {
+						Object.assign(this, { userState, screenState });
+						this.dispatchEvent(new Event("change"));
+					};
+				};
+			};
+		}`,
+	});
+	const atDesk = (count: number) =>
+		until(page.server.host.references(AtDesk), ({ length }) => length === count, within(`${count} at desk`, context));
+	await page.open("/?app=pi.coding.app&modal=pi.chrome.me/notifications");
+	await atDesk(1);
+	assert.equal(page.server.host.references(AtDesk).value[0]?.params.device, deviceId(endpoint));
+	await browser.evaluate(`{ document.hasFocus = () => false; window.dispatchEvent(new Event("blur")); }`);
+	await inFront(0);
+	await atDesk(1);
+
+	const allow = `[...document.querySelectorAll("button")].find((e) => e.textContent === "Use my phone when I'm away")`;
+	await browser.wait(`${allow} !== undefined`);
+	await shot("settings-computer");
+	await browser.evaluate(`${allow}.click()`);
+	await browser.wait(`${allow} === undefined && window.idle !== undefined`);
+	await shot("settings-computer-allowed");
+	const idle = (user: string, screen: string) => browser.evaluate(`window.idle("${user}", "${screen}")`);
+	await idle("idle", "unlocked");
+	await atDesk(0);
+	await idle("active", "unlocked");
+	await atDesk(1);
+	await idle("active", "locked");
+	await atDesk(0);
 });
