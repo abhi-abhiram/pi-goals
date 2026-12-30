@@ -1,11 +1,12 @@
 // The board's page, to look at only (goals are set by telling an agent): the current goals and their progress, reading,
 // projects, and how past weeks and months ended.
-import { Button, Container, Heading, Meter, Stack, Text } from "@earendil-works/elanor-react";
-import { ErrorLine, type ThingViewProps, useAction, useMessages } from "@earendil-works/pi-roam/v1/web";
+import { Button, Container, Heading, Link, Meter, Stack, Text } from "@earendil-works/elanor-react";
+import type { WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { ErrorLine, type Held, useAction, useLinks, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { type ReactNode, useEffect, useState } from "react";
 import { DeviceNotifications } from "../push/contract.web.tsx";
 import { clock, nextPeriod, ownZone, periodOf } from "./calendar.ts";
-import type { Board, BoardKind, Book, Goal, Schedule } from "./contract.ts";
+import type { Board, BoardId, BoardKind, Book, Goal, Schedule } from "./contract.ts";
 import styles from "./goals.module.css";
 import { messages } from "./messages.ts";
 import { goalsOf, type Past, pagesToday, pastPeriods, undecided } from "./reminders.ts";
@@ -16,8 +17,16 @@ export const BOARD_READ = ["board", "schedule"] as const;
 /** Past weeks and months shown at first, and more at each press. */
 const PAST_STEP = 6;
 
-export function BoardPage({ held }: ThingViewProps<typeof BoardKind, typeof BOARD_READ>) {
+type BoardHeld = Held<typeof BoardKind.contract, typeof BOARD_READ>;
+
+type BoardPageProps = {
+	readonly held: BoardHeld;
+	readonly target: { readonly kind: "thing"; readonly workspace: WorkspaceId; readonly thing: BoardId };
+};
+
+export function BoardPage({ held, target }: BoardPageProps) {
 	const { t } = useMessages(messages);
+	const links = useLinks();
 	return (
 		<Container>
 			<Stack gap="large" align="stretch" className={styles.app}>
@@ -28,13 +37,14 @@ export function BoardPage({ held }: ThingViewProps<typeof BoardKind, typeof BOAR
 				<ZoneOffer held={held} />
 				<BoardScreen board={held.data.board} schedule={held.data.schedule} />
 				<DeviceNotifications when="on" />
+				<Link href={links.href(target, { kind: "settings" })}>{t("settings")}</Link>
 			</Stack>
 		</Container>
 	);
 }
 
 /** While no time zone was chosen and the server's isn't the reader's: an offer to use theirs. */
-export function ZoneOffer({ held }: Pick<ThingViewProps<typeof BoardKind, typeof BOARD_READ>, "held">) {
+export function ZoneOffer({ held }: { readonly held: BoardHeld }) {
 	const { t } = useMessages(messages);
 	const action = useAction(held);
 	const { timeZone, chosen } = held.data.schedule;
@@ -161,7 +171,7 @@ export function GoalLine({ goal: { text, status, progress, slips } }: { readonly
 	);
 }
 
-function BookLine({ book, day }: { readonly book: Book; readonly day: string }) {
+export function BookLine({ book, day }: { readonly book: Book; readonly day: string }) {
 	const { t, locale } = useMessages(messages);
 	const { title, page, pages, by } = book;
 	const today = pagesToday(book, day);

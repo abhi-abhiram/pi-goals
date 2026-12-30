@@ -61,22 +61,27 @@ it("shows the goals set elsewhere, their progress, and how past weeks ended", as
 	assert.equal(await page.browser.evaluate("document.documentElement.scrollWidth <= innerWidth"), true);
 });
 
-it("opens from the sidebar, which stays, on a desktop and a phone", async () => {
-	const goals = `[...document.querySelectorAll("button, a")].find((e) => e.textContent.trim() === "Goals")`;
-	const onPage = `document.querySelector("h1")?.textContent === "Goals"`;
+it("is not in the sidebar, but among all of Pi's things, and keeps its page and settings", async () => {
+	const goals = `[...document.querySelectorAll("nav button, nav a")].filter((e) => e.textContent.trim() === "Goals").length`;
+	const mode = (next: string) => `document.querySelector('[aria-label="${next}"]')`;
 	await page.browser.size({ width: 1280, height: 800, phone: false });
 	await page.open("/?app=pi.coding.app");
-	await page.browser.wait(`${goals} !== undefined`);
-	await page.browser.evaluate(`${goals}.click()`);
-	await page.browser.wait(`${onPage} && ${goals}?.checkVisibility()`);
-	const named = `[...document.querySelectorAll("button, a")].filter((e) => e.textContent.trim() === "Goals").length`;
-	assert.equal(await page.browser.evaluate(named), 1, "once in the sidebar");
+	// Content shown, as at first; then all things; then none.
+	await page.browser.wait(`${mode("Show all things")} !== null`);
+	assert.equal(await page.browser.evaluate(goals), 0);
 	await shot("sidebar-desktop");
-	// As a notification opens it.
-	await page.browser.size({ width: 390, height: 844, phone: true });
+	await page.browser.evaluate(`${mode("Show all things")}.click()`);
+	await page.browser.wait(`${mode("Hide things")} !== null && ${goals} === 1`);
+	await page.browser.evaluate(`${mode("Hide things")}.click()`);
+	await page.browser.wait(`${mode("Hide things")} === null && ${goals} === 0`);
 	await page.open("/?app=abhi.goals.app");
-	await page.browser.wait(onPage);
-	await shot("sidebar-phone");
+	await page.browser.wait(`document.querySelector("h1")?.textContent === "Goals"`);
+	await shot("page-desktop");
+	await page.browser.evaluate(
+		`[...document.querySelectorAll("a")].find((e) => e.textContent === "Goals settings").click()`,
+	);
+	await shows("Weekly review");
+	await page.browser.wait(`document.querySelector('[aria-label="Daily brief time"]') !== null`);
 });
 
 it("sends a due reminder once a day", async () => {
