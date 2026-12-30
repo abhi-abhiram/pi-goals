@@ -11,7 +11,7 @@ import {
 import { Http, type HttpRoute, thingServer } from "@earendil-works/pi-roam/v1/server";
 import { ART } from "./art.ts";
 import { PushSender } from "./contract.server.ts";
-import { PushKind } from "./contract.ts";
+import { PushKind, TEST_TAG } from "./contract.ts";
 import { MyDevices, WORKER_PATH } from "./own.ts";
 import { pushPlugin } from "./plugin.ts";
 import { PushStore, serveStore } from "./store.ts";
@@ -55,9 +55,11 @@ export default defineFacet((host) => {
 				...new Set(devices.flatMap(({ id }) => owners[id] ?? [])),
 			]),
 			send: (message, ctx) => store.deliver({ message }, ctx),
-			sendTo: ({ message, persons }, ctx) => {
+			sendTo: ({ message, persons, devices }, ctx) => {
 				const owners = store.owners.value;
-				const only = Object.keys(owners).filter((id) => persons.includes(owners[id]!));
+				const only = Object.keys(owners).filter(
+					(id) => persons.includes(owners[id]!) && (devices === undefined || devices.includes(id)),
+				);
 				return store.deliver({ message, only }, ctx);
 			},
 			resend: ({ message, devices }, ctx) => store.deliver({ message, only: devices }, ctx),
@@ -95,7 +97,7 @@ export default defineFacet((host) => {
 						body: "Notifications work on this device.",
 						picture: "morning",
 						path: "/",
-						tag: "push-test",
+						tag: TEST_TAG,
 					} as const;
 					return (await store.deliver({ message, only: [id] }, ctx)).sent === 1;
 				},

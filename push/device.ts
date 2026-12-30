@@ -1,5 +1,5 @@
 // This browser's push subscription: reading it, making it, dropping it. Page code only.
-import { WORKER_PATH, WORKER_SCOPE } from "./own.ts";
+import { SHOWN_CHANNEL, WORKER_PATH, WORKER_SCOPE } from "./own.ts";
 
 export type PushSupport = "supported" | "blocked" | "unsupported";
 
@@ -57,6 +57,22 @@ export async function unsubscribeDevice(): Promise<void> {
 	await (await subscription())?.unsubscribe();
 }
 
+/** Runs `send`; when it sent, whether this browser took a notification tagged `tag` to show within `ms`. */
+export async function shownAfter(tag: string, ms: number, send: () => Promise<boolean>): Promise<boolean> {
+	const channel = new BroadcastChannel(SHOWN_CHANNEL);
+	try {
+		const { promise, resolve } = Promise.withResolvers<boolean>();
+		channel.onmessage = ({ data }) => {
+			if (data === tag) resolve(true);
+		};
+		if (!(await send())) return false;
+		setTimeout(resolve, ms, false);
+		return await promise;
+	} finally {
+		channel.close();
+	}
+}
+
 /** Resolves once the registration's worker is active, which subscribing needs. */
 function activated(registration: ServiceWorkerRegistration): Promise<void> {
 	const worker = registration.active ?? registration.waiting ?? registration.installing;
@@ -67,6 +83,12 @@ function activated(registration: ServiceWorkerRegistration): Promise<void> {
 			else if (worker.state === "redundant") reject(new Error("the notification worker didn't start"));
 		});
 	});
+}
+
+/** Whether a browser runs on a computer, not a phone or tablet. An iPad's names a Mac, but a Mac has no touch screen. */
+export function isComputer(agent: string, touchPoints: number): boolean {
+	const label = deviceLabel(agent);
+	return label === "Windows PC" || label === "Linux PC" || (label === "Mac" && touchPoints === 0);
 }
 
 /** A short name for a device: "Android phone", "Mac". */

@@ -1,5 +1,5 @@
 // Sends a session's notification to the people it is for: those with a device on who may open the session, didn't turn
-// notifications off or mute it, and don't have it in front now.
+// notifications off or mute it, and don't have it in front now. Who is at a computer gets it there alone.
 import {
 	type Ctx,
 	type FacetHost,
@@ -18,7 +18,7 @@ import {
 import { callerKey, RequestOutcomeOf, SessionAccess } from "@earendil-works/pi-roam/v1/server";
 import { SessionControl, SessionPresence } from "@earendil-works/pi-roam/v1/sessions";
 import { PushSender } from "../push/contract.server.ts";
-import { FailedRun, InFront } from "./own.ts";
+import { AtDesk, FailedRun, InFront } from "./own.ts";
 import { noticesPlugin } from "./plugin.ts";
 import { NoticesStore } from "./store.ts";
 import { askLine, firstLine, messageOf } from "./words.ts";
@@ -47,6 +47,7 @@ export function serveNotifier(host: FacetHost<PiRoamPrincipal>): void {
 		const sender = self.get(PushSender, {});
 		const showing = host.references(SessionPresence);
 		const inFront = host.references(InFront);
+		const atDesk = host.references(AtDesk);
 		/** Who was told of each session's requests. In memory: after a restart a "done" may replace a "needs you". */
 		const asks: Asks = new Map();
 
@@ -73,7 +74,17 @@ export function serveNotifier(host: FacetHost<PiRoamPrincipal>): void {
 			notice: Parameters<typeof messageOf>[0],
 			ctx: Ctx<PiRoamPrincipal>,
 		): Promise<void> => {
-			if (persons.length > 0) await sender.sendTo({ message: messageOf(notice), persons }, ctx);
+			const message = messageOf(notice);
+			await Promise.all(
+				persons.map(async (person) => {
+					const devices = atDesk.value.flatMap(({ params, principal }) =>
+						principal?.kind === "person" && principal.person === person ? [params.device] : [],
+					);
+					if (devices.length > 0 && (await sender.sendTo({ message, persons: [person], devices }, ctx)).sent > 0)
+						return;
+					await sender.sendTo({ message, persons: [person] }, ctx);
+				}),
+			);
 		};
 
 		return {

@@ -15,6 +15,12 @@ webhook), also when it failed, or while you have the session open in the window 
 **Who gets it:** each person who may open the session, on the devices that are theirs. A device is the person's who last
 opened Pi Roam on it.
 
+**On which device:** while Pi Roam is open on a computer that has notifications on, in front or in a tab behind, they come
+there and not on your phone. With no such page open, or when the push service doesn't take it for that computer, they go to
+all your devices. A computer left on with Pi Roam open keeps them, until you press "Use my phone when I'm away" in
+Notifications there: Chrome then says when nobody used it for 5 minutes or its screen is locked. Browsers without idle
+detection (Safari, Firefox) can't tell.
+
 **Off:** your settings > Notifications has one switch for all sessions. Mute a single one from its menu in the sidebar.
 
 A question an agent only writes in its answer counts as "done": Pi Roam can't tell it from another answer.
@@ -27,3 +33,5 @@ A question an agent only writes in its answer counts as "done": Pi Roam can't te
   each new open request (`worker.ts`).
 - **In front:** each page holds `InFront` while its window is visible and has the focus, and Pi Roam's own
   `SessionPresence` says which sessions that page shows.
+- **At a computer:** each page there holds `AtDesk` with its browser's push device, while the person isn't away
+  (`at-desk.ts`).

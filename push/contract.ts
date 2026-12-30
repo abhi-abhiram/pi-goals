@@ -40,6 +40,9 @@ export const PushMessage = obj({
 	picture: opt(oneOf("morning", "evening")),
 });
 
+/** The tag of a device's test. */
+export const TEST_TAG = "push-test";
+
 /** How many devices there are, and how many push services took the message. */
 export const SendResult = obj({ devices: int(), sent: int() });
 
