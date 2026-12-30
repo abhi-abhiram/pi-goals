@@ -38,3 +38,7 @@
 .card .track {
 	background: var(--semantic-color-border-secondary);
 }
+
+.group {
+	margin-block-start: var(--semantic-dimension-space-gap-small);
+}

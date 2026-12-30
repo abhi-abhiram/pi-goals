@@ -86,14 +86,17 @@ function projectOf({ projects }: Board, now: number, day: string): { project: Pr
  * What a chat's card keeps of its reminder: ids and numbers alone, as it draws the goals from the board, for whoever may
  * read that. `to`: the page to reach that day.
  */
-export type CardData = {
+export type ReminderData = {
 	kind: ReminderKind;
 	day: string;
 	books: { id: string; pages: number; to: number }[];
 	project: string | null;
 };
 
-export function cardOf(kind: ReminderKind, board: Board, now: number, schedule: Schedule): CardData {
+/** Any card's; `goals`: the whole board, asked for with `/goals`. */
+export type CardData = Omit<ReminderData, "kind"> & { kind: ReminderKind | "goals" };
+
+export function cardOf(kind: ReminderKind, board: Board, now: number, schedule: Schedule): ReminderData {
 	const { day } = clock(now, schedule.timeZone);
 	if (kind === "review") return { kind, day, books: [], project: null };
 	const books = board.books.flatMap((book) => {
