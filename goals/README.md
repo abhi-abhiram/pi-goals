@@ -6,7 +6,12 @@ active projects (up to 3), and saves them. Report progress the same way: "ran to
 
 The Goals page shows where you stand: current goals with their progress, reading, projects, and how
 past weeks and months ended. There is nothing to edit in it. Open it from
-the sidebar, or from the card once a chat has the brief (the sidebar's own button goes then; the board's row stays while the sidebar shows things).
+the app switcher or a card's All goals; it isn't in the sidebar, except among Pi's own things while that shows all of them.
+
+**`/goals`**, sent in any chat, shows them there at once: this week's and this month's, reading and projects. It costs no
+model use, as the chat's agent gets nothing of it, and works while the agent is answering. The newest card in a chat is open and follows
+your goals; earlier ones, and any from another day, are one line. With more words after it ("/goals for next week?") it goes to the agent as
+a message.
 
 Reminders go to the devices turned on in Phone notifications:
 
