@@ -1,6 +1,7 @@
 // What a session's notification says.
 
 import type { Static } from "@earendil-works/pi-roam/v1";
+import { CodingApp } from "@earendil-works/pi-roam/v1/coding";
 import type { PushMessage } from "../push/contract.ts";
 
 /** The push message's bounds (`PushMessage`), and what a phone shows of a body without opening it out. */
@@ -45,7 +46,8 @@ export function messageOf({ session, name, kind, body }: Notice): Static<typeof 
 	return {
 		title: `${cut(name, TITLE_MAX - says.length - 1)} ${says}`,
 		body,
-		path: `/at/w/${session}`,
+		// Named, or the app its place opens with draws it: Goals would show its board, not the session.
+		path: `/at/w/${session}?from=${CodingApp}`,
 		tag: session.replaceAll("-", "").toLowerCase().slice(-32),
 	};
 }
