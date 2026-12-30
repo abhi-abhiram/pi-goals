@@ -37,6 +37,8 @@ const TIMEOUT_MS = 15_000;
 /** The browsers' push services: the server posts to an address a page gave it, so only to these. */
 const SERVICES = [
 	/^fcm\.googleapis\.com$/,
+	// Google's too: Chromium 156 gives addresses there.
+	/^jmt17\.google\.com$/,
 	/^([a-z0-9-]+\.)*push\.services\.mozilla\.com$/,
 	/^([a-z0-9-]+\.)*push\.apple\.com$/,
 	/^([a-z0-9-]+\.)*notify\.windows\.com$/,

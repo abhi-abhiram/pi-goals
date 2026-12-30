@@ -6,12 +6,14 @@ import { deviceId, knownService } from "../store.ts";
 
 it("posts only to the browsers' push services, over HTTPS", () => {
 	assert.ok(knownService("https://fcm.googleapis.com/fcm/send/abc"));
+	assert.ok(knownService("https://jmt17.google.com/fcm/send/abc"));
 	assert.ok(knownService("https://updates.push.services.mozilla.com/wpush/v2/abc"));
 	assert.ok(knownService("https://web.push.apple.com/abc"));
 	for (const other of [
 		"http://fcm.googleapis.com/x",
 		"https://fcm.googleapis.com:8443/x",
 		"https://fcm.googleapis.com.evil.test/x",
+		"https://other.google.com/x",
 		"https://127.0.0.1/x",
 		"https://evilpush.apple.com.test/x",
 		"not a url",
