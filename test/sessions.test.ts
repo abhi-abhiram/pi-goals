@@ -123,7 +123,7 @@ it("tells who may open the session that it is done, with the answer's first line
 		device: "carl-phone",
 		title: "Fix login is done",
 		body: "Fixed it",
-		path: `/at/w/${to}`,
+		path: `/at/w/${to}?from=pi.coding.app`,
 		tag: to.replaceAll("-", ""),
 	});
 	await send(to, { kind: "agent", session: to, name: "Another" });
