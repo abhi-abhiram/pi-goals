@@ -1,6 +1,6 @@
 // What the reminders say and when they are due, from the board and the time alone.
 import { addDays, clock, DAY_MS, daysBetween, minuteOf, periodOf } from "./calendar.ts";
-import type { Board, Book, Goal, Schedule } from "./contract.ts";
+import type { Board, Book, Goal, Project, Schedule } from "./contract.ts";
 
 /** The day each reminder was last sent (`""`: never). */
 export type Sent = { readonly brief: string; readonly review: string };
@@ -72,6 +72,42 @@ export function pastPeriods(board: Board, day: string): readonly Past[] {
 /** What a reminder says. */
 type Message = { readonly title: string; readonly body: string };
 
+/** The day's project and the days it was left alone: one a day, in turn; one left alone for a week goes first. */
+function projectOf({ projects }: Board, now: number, day: string): { project: Project; idle: number } | undefined {
+	const oldest = projects.toSorted((a, b) => a.touchedAt - b.touchedAt)[0];
+	if (oldest === undefined) return undefined;
+	const idle = Math.floor((now - oldest.touchedAt) / DAY_MS);
+	return idle >= STALE_DAYS
+		? { project: oldest, idle }
+		: { project: projects[daysBetween("2026-01-01", day) % projects.length]!, idle: 0 };
+}
+
+/**
+ * What a chat's card keeps of its reminder: ids and numbers alone, as it draws the goals from the board, for whoever may
+ * read that. `to`: the page to reach that day.
+ */
+export type CardData = {
+	kind: ReminderKind;
+	day: string;
+	books: { id: string; pages: number; to: number }[];
+	project: string | null;
+};
+
+export function cardOf(kind: ReminderKind, board: Board, now: number, schedule: Schedule): CardData {
+	const { day } = clock(now, schedule.timeZone);
+	if (kind === "review") return { kind, day, books: [], project: null };
+	const books = board.books.flatMap((book) => {
+		const pages = pagesToday(book, day);
+		return pages > 0 ? [{ id: book.id, pages, to: book.page + pages }] : [];
+	});
+	return { kind, day, books, project: projectOf(board, now, day)?.project.id ?? null };
+}
+
+/** Whether a card is over, shown as one line: from the next day on, and a brief once that day's review is open. */
+export function cardOver({ kind, day }: CardData, now: number, schedule: Schedule): boolean {
+	return day !== clock(now, schedule.timeZone).day || (kind === "brief" && reviewing(now, schedule));
+}
+
 /** The daily message. */
 export function brief(board: Board, now: number, schedule: Schedule): Message {
 	const { day } = clock(now, schedule.timeZone);
@@ -89,14 +125,11 @@ export function brief(board: Board, now: number, schedule: Schedule): Message {
 		if (pages > 0)
 			lines.push(`📖 Read ${count(pages, "page")} of ${book.title}${book.by < day ? " (past its date)" : ""}`);
 	}
-	// One project a day, in turn; one left alone for a week goes first.
-	const { projects } = board;
-	const oldest = projects.toSorted((a, b) => a.touchedAt - b.touchedAt)[0];
-	const idle = oldest === undefined ? 0 : Math.floor((now - oldest.touchedAt) / DAY_MS);
-	const project =
-		idle >= STALE_DAYS ? oldest : projects[daysBetween("2026-01-01", day) % Math.max(1, projects.length)];
-	if (project !== undefined)
-		lines.push(`🛠️ ${project.name}: ${project.next}${idle >= STALE_DAYS ? ` (untouched for ${idle} days)` : ""}`);
+	const today = projectOf(board, now, day);
+	if (today !== undefined)
+		lines.push(
+			`🛠️ ${today.project.name}: ${today.project.next}${today.idle > 0 ? ` (untouched for ${today.idle} days)` : ""}`,
+		);
 	const title =
 		week.length > 0 && open.length === 0
 			? "🎉 This week's goals are done"

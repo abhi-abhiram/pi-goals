@@ -59,7 +59,7 @@ export function ZoneOffer({ held }: Pick<ThingViewProps<typeof BoardKind, typeof
 }
 
 /** The time, by the minute: a page left open moves on to the next day and the review. */
-function useNow(): number {
+export function useNow(): number {
 	const [now, setNow] = useState(() => Date.now());
 	useEffect(() => {
 		const timer = setInterval(() => setNow(Date.now()), 60_000);
@@ -137,14 +137,15 @@ function Goals({ title, goals }: { readonly title: string; readonly goals: reado
 	);
 }
 
-const doneIn = (goals: readonly Goal[]): number => goals.filter(({ status }) => status === "done").length;
+export const doneIn = (goals: readonly Goal[]): number => goals.filter(({ status }) => status === "done").length;
 
 /** ✓ and ○ only help the eye: the words beside them say it too, for a done goal through its line's label. */
-function GoalLine({ goal: { text, status, progress, slips } }: { readonly goal: Goal }) {
+export function GoalLine({ goal: { text, status, progress, slips } }: { readonly goal: Goal }) {
 	const { t } = useMessages(messages);
 	const done = status === "done";
 	const more = [
 		done ? t("done") : undefined,
+		status === "carried" ? t("carried") : undefined,
 		progress === undefined ? undefined : t("counted", progress.done, progress.of),
 		slips > 0 ? t("slipped", slips) : undefined,
 	].filter((each) => each !== undefined);
@@ -177,7 +178,7 @@ function BookLine({ book, day }: { readonly book: Book; readonly day: string }) 
 
 const Bar = ({ label, value, max }: { readonly label: string; readonly value: number; readonly max: number }) => (
 	<Meter.Root aria-label={label} value={value} max={max}>
-		<Meter.Track>
+		<Meter.Track className={styles.track}>
 			<Meter.Indicator />
 		</Meter.Track>
 	</Meter.Root>
@@ -217,7 +218,7 @@ function PastGoals({ past }: { readonly past: readonly Past[] }) {
 	);
 }
 
-const shortDay = (day: string, locale: string | undefined): string =>
+export const shortDay = (day: string, locale: string | undefined): string =>
 	new Date(`${day}T00:00:00Z`).toLocaleDateString(locale, { day: "numeric", month: "short", timeZone: "UTC" });
 const monthName = (month: string, locale: string | undefined): string =>
 	new Date(`${month}-01T00:00:00Z`).toLocaleDateString(locale, { month: "long", year: "numeric", timeZone: "UTC" });

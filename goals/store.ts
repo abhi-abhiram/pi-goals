@@ -14,7 +14,7 @@ import {
 	uuidv7,
 } from "@earendil-works/pi-roam/v1";
 import { addDays, clock, isDay, isZone, nextPeriod, ownZone, periodOf } from "./calendar.ts";
-import { Board, Brief, boardMethods, type Goal, LIMITS, Review, Schedule } from "./contract.ts";
+import { Board, Brief, BriefChat, boardMethods, type Goal, LIMITS, Review, Schedule } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { goalsPlugin } from "./plugin.ts";
 import { goalsOf } from "./reminders.ts";
@@ -49,6 +49,18 @@ const Stored = goalsPlugin.document("board", {
 	}),
 });
 
+/** The chat with the cards, and the day each was last posted there. */
+const StoredChat = goalsPlugin.document("chat", {
+	version: 1,
+	schema: obj({ session: BriefChat, posted: SentDays }),
+	persist: true,
+	checkpointWhen: () => true,
+	initial: () => ({ session: null, posted: { brief: "", review: "" } }),
+});
+
+const { briefHere: _, ...storeMethods } = boardMethods;
+const MarkDay = obj({ kind: union([lit("brief"), lit("review")]), day: str() });
+
 export const GoalsStore = goalsPlugin.local("store", {
 	version: 1,
 	params: {},
@@ -56,8 +68,12 @@ export const GoalsStore = goalsPlugin.local("store", {
 		board: Board,
 		sent: SentDays,
 		schedule: Schedule,
-		...boardMethods,
-		markSent: method(obj({ kind: union([lit("brief"), lit("review")]), day: str() })),
+		chat: BriefChat,
+		posted: SentDays,
+		...storeMethods,
+		markSent: method(MarkDay),
+		setChat: method(obj({ session: BriefChat })),
+		markPosted: method(MarkDay),
 	},
 });
 
@@ -97,6 +113,7 @@ function checkRoom(board: Board, kind: Goal["kind"], period: string): void {
 export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(GoalsStore, (_params, self) => {
 		const stored = self.document(Stored);
+		const chat = self.document(StoredChat);
 		/** Runs `change` on the board in one commit and answers what it returned. */
 		const commit = async <T>(change: (board: Board) => T, ctx: Ctx<PiRoamPrincipal>): Promise<T> => {
 			let answer!: T;
@@ -114,6 +131,8 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 				timeZone: schedule.timeZone || ownZone(),
 				chosen: schedule.timeZone !== "",
 			})),
+			chat: self.derive([chat], ([{ session }]) => session),
+			posted: self.derive([chat], ([{ posted }]) => posted),
 			addGoal: ({ kind, when, text, of }, ctx) =>
 				commit((board) => {
 					const current = periodOf(kind, today());
@@ -249,6 +268,22 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 			markSent: async ({ kind, day }, ctx) => {
 				await stored.change((draft) => {
 					draft.sent[kind] = day;
+				}, ctx);
+				return null;
+			},
+			setChat: async ({ session }, ctx) => {
+				const { sent } = stored.value;
+				await chat.change((draft) => {
+					if (draft.session === session) return;
+					draft.session = session;
+					// What already came today isn't posted again in the new chat.
+					draft.posted = { ...sent };
+				}, ctx);
+				return null;
+			},
+			markPosted: async ({ kind, day }, ctx) => {
+				await chat.change((draft) => {
+					draft.posted[kind] = day;
 				}, ctx);
 				return null;
 			},

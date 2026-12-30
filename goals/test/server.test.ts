@@ -134,6 +134,7 @@ it("tries a reminder again on the devices that missed it, and only then marks th
 	const store = {
 		sent: { value: { brief: "", review: "" } },
 		board: { value: { goals: [], books: [], projects: [] } },
+		chat: { value: null },
 		schedule: {
 			value: { timeZone: "UTC", brief: { on: true, at: "08:00" }, review: { on: true, day: 0, at: "17:00" } },
 		},
