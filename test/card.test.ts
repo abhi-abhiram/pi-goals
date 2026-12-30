@@ -1,5 +1,4 @@
-// The brief's card in a real browser: it follows the board, is one line from the next day on, and takes the place of the
-// sidebar's button. Set `SHOTS` to a folder to keep screenshots.
+// The brief's card in a real browser: it follows the board, and is one line from the next day on; and `/goals`. Set `SHOTS` to a folder to keep screenshots.
 import assert from "node:assert/strict";
 import { rm } from "node:fs/promises";
 import { it } from "node:test";
@@ -7,7 +6,7 @@ import { BACKGROUND_CONTEXT as context, sessionOf, Workspace } from "@earendil-w
 import { Things } from "@earendil-works/pi-roam/v1/server";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { openPage, owner } from "@earendil-works/pi-roam/v1/testing";
-import { clock, DAY_MS } from "../goals/calendar.ts";
+import { addDays, clock, DAY_MS } from "../goals/calendar.ts";
 import { postCard } from "../goals/server.ts";
 import { GoalsStore } from "../goals/store.ts";
 import { pluginsCopy } from "./plugins-copy.ts";
@@ -38,14 +37,6 @@ it("shows the brief in its chat, live, then folded", async () => {
 			context,
 			{ principal },
 		);
-		await page.open("/?app=pi.coding.app");
-		// With the things shown, Pi Roam lists the board itself; hidden, the plugin's button stands there.
-		const things = `document.querySelector('[aria-label="Hide things"], [aria-label="Show all things"]')`;
-		while (await browser.evaluate(`${things} !== null || ${named("Goals")} === undefined`)) {
-			await browser.evaluate(`${things}?.click()`);
-			await new Promise((settled) => setTimeout(settled, 100));
-		}
-
 		const today = clock(Date.now(), "UTC").day;
 		const { book, run, dentist } = await server.host.root(async (ctx) => {
 			const store = await ctx.get(GoalsStore, {});
@@ -54,7 +45,7 @@ it("shows the brief in its chat, live, then folded", async () => {
 			await store.markPosted({ kind: "brief", day: "" }, ctx);
 			const run = await store.addGoal({ kind: "week", when: "current", text: "Run twice", of: 2 }, ctx);
 			const dentist = await store.addGoal({ kind: "week", when: "current", text: "Book the dentist" }, ctx);
-			const book = await store.addBook({ title: "Piranesi", pages: 20, by: today }, ctx);
+			const book = await store.addBook({ title: "Piranesi", pages: 60, by: addDays(today, 2) }, ctx);
 			await store.addProject({ name: "Portfolio site", next: "Write the About page" }, ctx);
 			store.release();
 			await postCard(Date.parse(`${today}T08:00:00Z`), ctx);
@@ -63,7 +54,6 @@ it("shows the brief in its chat, live, then folded", async () => {
 		await page.open(`/at/w/${chat}?from=pi.coding.app`);
 		for (const line of ["Run twice · 0 of 2", "Read 20 pages of Piranesi", "Portfolio site: Write the About page"])
 			await shows(line);
-		await browser.wait(`${named("Goals")} === undefined`);
 		await shot("card-desktop");
 		await server.host.root(async (ctx) => {
 			const store = await ctx.get(GoalsStore, {});
@@ -79,8 +69,7 @@ it("shows the brief in its chat, live, then folded", async () => {
 		assert.equal(await browser.evaluate("document.documentElement.scrollWidth <= innerWidth"), true);
 		await browser.evaluate(`${named("All goals")}.click()`);
 		await browser.wait(`document.querySelector("h1")?.textContent === "Goals"`);
-		const { pathname, search } = new URL(await browser.evaluate<string>("location.href"));
-		await page.open(`${pathname.replace(/\/$/, "")}/settings${search}`);
+		await browser.evaluate(`${named("Goals settings")}.click()`);
 		await shows("They come as a card in Melina.");
 		await shot("settings-phone-dark");
 
@@ -90,7 +79,8 @@ it("shows the brief in its chat, live, then folded", async () => {
 			const { weekday } = clock(Date.now(), "UTC");
 			await store.setSchedule({ review: { on: true, day: weekday, at: "00:00" } }, ctx);
 			await store.markPosted({ kind: "review", day: "" }, ctx);
-			await store.setGoal({ id: run, status: "done" }, ctx);
+			await store.setProgress({ id: run, progress: { done: 2, of: 2 } }, ctx);
+			await store.addGoal({ kind: "month", when: "current", text: "Finish the online course" }, ctx);
 			await store.carryGoal({ id: dentist }, ctx);
 			store.release();
 			await postCard(Date.parse(`${today}T01:00:00Z`), ctx);
@@ -105,11 +95,44 @@ it("shows the brief in its chat, live, then folded", async () => {
 		await browser.wait(`/Brief · /.test(${text})`);
 		await shot("review-phone-dark");
 
+		const type = async (words: string) => {
+			await browser.wait(`document.querySelector("[contenteditable=true]") !== null`);
+			await browser.evaluate(`document.querySelector("[contenteditable=true]").focus()`);
+			await browser.call("Input.insertText", { text: words });
+		};
+		const field = `document.querySelector("[contenteditable=true]").innerText.trim()`;
+		const count = (what: string) => `${text}.split(${JSON.stringify(what)}).length - 1`;
+		// On a phone with its send button; no model is there to answer, and none is asked.
+		await type("/goals");
+		await shows("Show your goals here");
+		await shot("command-phone-dark");
+		await browser.evaluate(`document.querySelector("[data-composer-send]").click()`);
+		await shows("Page 20 of 60");
+		await browser.wait(`${field} === "" && /Weekly review · /.test(${text})`);
+		await shot("goals-phone-dark");
+		// On a desktop with Enter: a second one folds the first.
+		await browser.call("Emulation.setEmulatedMedia", {
+			features: [{ name: "prefers-color-scheme", value: "light" }],
+		});
+		await browser.size({ width: 1280, height: 800, phone: false });
+		await browser.reload();
+		await shows("Page 20 of 60");
+		await type("/goals");
+		await shows("Show your goals here");
+		const enter = { key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r" };
+		await browser.call("Input.dispatchKeyEvent", { type: "keyDown", ...enter });
+		await browser.wait(`${field} === "" && /Goals · /.test(${text}) && ${count("All goals")} === 1`);
+		await shot("goals-desktop");
+		// More words are for the agent.
+		await type("/goals for next week?");
+		await browser.evaluate(`document.querySelector("[data-composer-send]").click()`);
+		await browser.wait(`${count("/goals for next week?")} === 1 && ${field} === ""`);
+
 		await browser.call("Page.addScriptToEvaluateOnNewDocument", {
 			source: `{ const now = Date.now; Date.now = () => now() + ${DAY_MS}; }`,
 		});
 		await page.open(`/at/w/${chat}?from=pi.coding.app`);
-		await browser.wait(`/Brief · /.test(${text})`);
+		await browser.wait(`/Brief · /.test(${text}) && ${count("Goals · ")} === 2`);
 		assert.equal(await browser.evaluate(`${text}.includes("Run twice")`), false);
 		await shot("folded");
 	} finally {

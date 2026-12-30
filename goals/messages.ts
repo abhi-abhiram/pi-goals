@@ -46,6 +46,8 @@ export const messages = goalsPlugin.messages({
 		review: "Weekly review",
 		reviewAt: "Weekly review time",
 		reviewDay: "Weekly review day",
+		settings: "Goals settings",
+		commandHint: "Show your goals here",
 		briefCard: "Brief",
 		allGoals: "All goals",
 		noWeek: "No goals for this week yet. Say here what you want to get done.",

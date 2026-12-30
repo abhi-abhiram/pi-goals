@@ -12,6 +12,7 @@ import {
 	Workspace,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
+import { conversationKey } from "@earendil-works/pi-roam/v1/harness";
 import {
 	TEST_MODEL_PROVIDER,
 	type TestHarness,
@@ -26,8 +27,8 @@ import {
 	fauxToolCall,
 	ROOT_CONVERSATION_ID,
 } from "@earendil-works/pi-roam/v1/worker";
-import { CardEntry, CardPoster } from "../goals/card-contract.ts";
-import type { CardData } from "../goals/reminders.ts";
+import { CardEntry, CardPoster, GoalsShower } from "../goals/card-contract.ts";
+import type { ReminderData } from "../goals/reminders.ts";
 import { remind } from "../goals/server.ts";
 import { GoalsStore } from "../goals/store.ts";
 import { PushSender } from "../push/contract.server.ts";
@@ -50,7 +51,7 @@ afterEach(async () => {
 	}
 });
 
-const CARD: CardData = { kind: "brief", day: "2026-12-29", books: [], project: null };
+const CARD: ReminderData = { kind: "brief", day: "2026-12-29", books: [], project: null };
 
 /** Posts on the harness's own worker: through the server's host, a second worker would start. */
 const post = (card = CARD) =>
@@ -116,6 +117,38 @@ it("waits while the agent answers", async () => {
 		await new Promise((settled) => setTimeout(settled, 50));
 	}
 	assert.equal((await entries()).at(-1)?.kind, CardEntry.kind);
+});
+
+it("shows the goals at once while the agent answers, with nothing for the agent to read", async () => {
+	const began = Promise.withResolvers<void>();
+	const release = Promise.withResolvers<void>();
+	h.respond([
+		async () => {
+			began.resolve();
+			await release.promise;
+			return fauxAssistantMessage("Here it is.");
+		},
+	]);
+	const asked = h.ask("Write me a story.", context);
+	await began.promise;
+	const show = (request: string) =>
+		h.host.root(
+			async (ctx) => {
+				const shower = await ctx.get(GoalsShower, { session: h.session });
+				const conversation = conversationKey(ROOT_CONVERSATION_ID);
+				return shower.show!({ conversation, day: CARD.day, request }, ctx);
+			},
+			context,
+			{ principal: { kind: "server" } },
+		);
+	await show("a");
+	await show("a");
+	assert.deepEqual(
+		(await cards()).map(({ data, model }) => [data, model]),
+		[[{ kind: "goals", day: CARD.day, books: [], project: null }, undefined]],
+	);
+	release.resolve();
+	assert.equal((await asked).status, "done");
 });
 
 it("refuses a card from anyone but the server", async () => {

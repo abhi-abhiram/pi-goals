@@ -1,4 +1,4 @@
-// Posts the brief and the review in a chat, on its session's worker.
+// Posts the brief, the review and what `/goals` shows in a chat, on its session's worker.
 import {
 	allow,
 	constant,
@@ -9,10 +9,11 @@ import {
 	until,
 } from "@earendil-works/pi-roam/v1";
 import { conversationId } from "@earendil-works/pi-roam/v1/harness";
-import { LiveDoc } from "@earendil-works/pi-roam/v1/worker";
+import { admitBySessionAccess, LiveDoc } from "@earendil-works/pi-roam/v1/worker";
 import { SessionHarness, SessionSettings } from "@earendil-works/pi-roam/v1/worker/harness";
-import { CardEntry, CardPoster } from "./card-contract.ts";
+import { CardEntry, CardPoster, GoalsShower } from "./card-contract.ts";
 import { goalsPlugin } from "./plugin.ts";
+import type { CardData } from "./reminders.ts";
 
 export function serveCards(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(
@@ -49,5 +50,27 @@ export function serveCards(host: FacetHost<PiRoamPrincipal>): void {
 			admit: (_params, principal) =>
 				constant(principal.kind === "server" ? allow({}) : deny("goals: the server alone posts cards")),
 		},
+	);
+	host.serve(
+		GoalsShower,
+		(_params, _principal, _admitted, self) => {
+			const harness = self.registry(SessionHarness);
+			return {
+				show: async ({ conversation, day, request }, ctx) => {
+					const open = (await until(harness, (value) => value !== undefined, ctx))!;
+					await open.ready(ctx);
+					const chat = await open.durable.conversation(conversationId(conversation), ctx);
+					if (open.closing || chat === undefined) throw invalid("args", "goals: this chat has ended");
+					const requestId = `${goalsPlugin.name}:show:${request}`;
+					const data: CardData = { kind: "goals", day, books: [], project: null };
+					await chat.commit(async (tx) => {
+						if ((await tx.submissionByRequest(chat.id, requestId)) !== undefined) return;
+						await chat.admit(tx, { type: "write", requestId, entry: { kind: CardEntry.kind, data } });
+					}, ctx);
+					return null;
+				},
+			};
+		},
+		{ admit: admitBySessionAccess(GoalsShower) },
 	);
 }

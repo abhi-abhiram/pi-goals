@@ -1,5 +1,6 @@
 // The brief and the review as a card in a chat: its entry in the transcript, and the object that posts it.
 import { arr, bool, int, lit, method, nul, obj, Session, SessionId, str, union } from "@earendil-works/pi-roam/v1";
+import { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { Day } from "./contract.ts";
 import { goalsPlugin } from "./plugin.ts";
 import type { CardData } from "./reminders.ts";
@@ -26,4 +27,20 @@ export const CardPoster = goalsPlugin.remote("card-poster", {
 		 */
 		post: method(obj({ card: Card, text: str({ max: 2_000 }) }), obj({ posted: bool() })),
 	},
+});
+
+/** Shows the goals in a chat, for whoever may send there. */
+export const GoalsShower = goalsPlugin.remote("shower", {
+	version: 1,
+	params: { session: SessionId },
+	hostAddress: ({ session }) => Session({ session }),
+	admission: obj({}),
+	methods: {
+		/**
+		 * Puts the board's card in `conversation` at once, also while its agent answers. The agent gets nothing of it: it
+		 * reads the board with its own tools. A repeated `request` is one card.
+		 */
+		show: method(obj({ conversation: ConversationKey, day: Day, request: str({ min: 1, max: 100 }) })),
+	},
+	ticks: { send: { gives: ["show"] } },
 });

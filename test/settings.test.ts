@@ -25,8 +25,9 @@ it("sets the time zone and the reminders", async () => {
 		await browser.call("Emulation.setTimezoneOverride", { timezoneId: "Pacific/Auckland" });
 		await page.open("/?app=abhi.goals.app");
 		await browser.wait(`document.body.textContent.includes("Use Pacific/Auckland")`);
-		const { pathname, search } = new URL(await browser.evaluate<string>("location.href"));
-		await page.open(`${pathname.replace(/\/$/, "")}/settings${search}`);
+		await browser.evaluate(
+			`[...document.querySelectorAll("a")].find((e) => e.textContent === "Goals settings").click()`,
+		);
 		await browser.wait(`document.querySelector('[aria-label="Daily brief time"]') !== null`);
 
 		await browser.evaluate(

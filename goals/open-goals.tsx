@@ -1,17 +1,12 @@
-// The ways to the board's page, which the coding app shows beside its sidebar: a button in that sidebar, and the Goals
-// app, which only leads there (the app switcher, notifications, whose links name no ids).
-import { Button, Container, Text } from "@earendil-works/elanor-react";
+// The one board and its page, the Goals app: opened from the app switcher, a card in a chat, and the notifications.
+import { Container, Text } from "@earendil-works/elanor-react";
 import { idOf, PI_WORKSPACE, type WorkspaceId } from "@earendil-works/pi-roam/v1";
-import { CodingApp } from "@earendil-works/pi-roam/v1/coding";
-import { TaskAltIcon, useLinks, useMessages, useThing, useThings, useWorkspace } from "@earendil-works/pi-roam/v1/web";
-import type { CodingRailSection } from "@earendil-works/pi-roam/v1/web/coding";
-import { type ComponentProps, useEffect } from "react";
+import { ErrorLine, useMessages, useThing, useThings, useWorkspace } from "@earendil-works/pi-roam/v1/web";
+import { BOARD_READ, BoardPage } from "./board-view.tsx";
 import { BoardKind } from "./contract.ts";
 import { messages } from "./messages.ts";
-import { goalsPlugin } from "./plugin.ts";
 
 const INFO = ["info"] as const;
-const CHAT = ["chat"] as const;
 
 /** The one board as a target seen from `workspace`; `null` for a reader who isn't let in on it. */
 function useBoardTarget(workspace: WorkspaceId) {
@@ -32,43 +27,18 @@ export function usePiBoard() {
 	return target === undefined || workspace === undefined ? undefined : { ...target, workspace };
 }
 
-/**
- * Only while the sidebar's things are hidden: shown, the board has a row of its own there, marked while it is open. And
- * not for a reader of the chat that has the brief, whose card leads to the board.
- */
-function SidebarGoals({ root, model }: ComponentProps<CodingRailSection["component"]>) {
-	const { t } = useMessages(messages);
-	const links = useLinks();
-	const target = useBoardTarget(root);
-	const board = useThing(BoardKind, root, target?.thing, CHAT);
-	const chat = board.kind === "ready" ? board.held.data.chat : undefined;
-	const shown = useWorkspace(chat ?? undefined, INFO);
-	if (chat === undefined || (chat !== null && (shown.kind === "loading" || shown.kind === "ready"))) return null;
-	if (model.thingsShown !== "none" || target === null || target === undefined) return null;
-	return (
-		<Button hierarchy="tertiary" iconStart={<TaskAltIcon />} onClick={() => links.open(target)}>
-			{t("title")}
-		</Button>
-	);
-}
-
-/** Below Search (order 2). */
-export const SIDEBAR_GOALS: CodingRailSection = {
-	slot: "header",
-	part: goalsPlugin.id("open"),
-	order: 3,
-	component: SidebarGoals,
-};
-
+/** The Goals app: the board's page. The board has no view of its own, or the coding app would list it in its sidebar. */
 export function GoalsAppView() {
 	const { t } = useMessages(messages);
-	const { replace } = useLinks();
 	const target = usePiBoard();
-	const workspace = target?.workspace;
-	const thing = target?.thing;
-	useEffect(() => {
-		if (thing !== undefined && workspace !== undefined)
-			replace({ kind: "thing", workspace, thing }, { kind: "app", app: CodingApp });
-	}, [thing, workspace, replace]);
-	return <Container>{target === null && <Text>{t("unavailable")}</Text>}</Container>;
+	const hold = useThing(BoardKind, target?.workspace ?? PI_WORKSPACE, target?.thing, BOARD_READ);
+	if (target === null || hold.kind === "unavailable")
+		return (
+			<Container>
+				<Text>{t("unavailable")}</Text>
+			</Container>
+		);
+	if (hold.kind === "failed") return <ErrorLine text={hold.error} />;
+	if (hold.kind !== "ready" || target === undefined) return null;
+	return <BoardPage held={hold.held} target={target} />;
 }
