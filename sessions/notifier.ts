@@ -10,13 +10,15 @@ import {
 	type PiRoamPrincipal,
 	type Reference,
 	type RequestId,
+	reportError,
 	SessionId,
 	str,
+	withAbortSignal,
 } from "@earendil-works/pi-roam/v1";
 import { callerKey, RequestOutcomeOf, SessionAccess } from "@earendil-works/pi-roam/v1/server";
 import { SessionControl, SessionPresence } from "@earendil-works/pi-roam/v1/sessions";
 import { PushSender } from "../push/contract.server.ts";
-import { InFront } from "./own.ts";
+import { FailedRun, InFront } from "./own.ts";
 import { noticesPlugin } from "./plugin.ts";
 import { NoticesStore } from "./store.ts";
 import { askLine, firstLine, messageOf } from "./words.ts";
@@ -36,6 +38,8 @@ type Asks = Map<SessionId, Map<RequestId, readonly PersonId[]>>;
 
 /** How far back a run's answer is looked for, in entries: a few may follow it. */
 const ANSWER_ENTRIES = 10;
+/** How long a session's worker may take to say who started a failed run. */
+const ASK_MS = 30_000;
 
 export function serveNotifier(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(Notifier, (_params, self) => {
@@ -78,9 +82,10 @@ export function serveNotifier(host: FacetHost<PiRoamPrincipal>): void {
 				if ((await audience(session, "read", ctx)).length === 0) return null;
 				let told: readonly PersonId[] = [];
 				let body = "Open it to see why.";
+				// A plugin's own news (a webhook, a timer) started it, not a person or another agent.
+				if (kind === "failed" && (await failedForPlugin(session, ctx))) return null;
 				if (kind === "done") {
 					const answer = await newestAnswer(session, ctx);
-					// A plugin's own news (a webhook, a timer) started it, not a person or another agent.
 					if (answer?.author?.kind === "plugin") return null;
 					body = firstLine(answer?.text ?? "");
 					// It still waits for them: their "needs you" stays. Last, as an ask right before the end may still arrive.
@@ -111,6 +116,20 @@ async function mayIn(session: SessionId, person: PersonId, tick: string, ctx: Ct
 			return watch.value?.ticks.includes(tick) === true;
 		} finally {
 			await watch.stop();
+		}
+	});
+}
+
+/** Whether the run that failed was a plugin's; told as anyone's when the worker can't say. */
+async function failedForPlugin(session: SessionId, ctx: Ctx<PiRoamPrincipal>): Promise<boolean> {
+	const failed = await ctx.get(FailedRun, { session });
+	return used(failed, async () => {
+		try {
+			return (await failed.byPlugin({}, withAbortSignal(AbortSignal.timeout(ASK_MS), ctx))).byPlugin;
+		} catch (error) {
+			ctx.abortSignal?.throwIfAborted();
+			reportError("session notifications: who started a failed run is not known", error, ctx);
+			return false;
 		}
 	});
 }

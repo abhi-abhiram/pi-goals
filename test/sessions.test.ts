@@ -177,6 +177,19 @@ it("says that a run failed", async () => {
 	assert.deepEqual(gotBy("bob-phone"), []);
 });
 
+it("says nothing of a failed run a plugin started", async () => {
+	const to = await session(["never"], true);
+	await send(to, { kind: "plugin", plugin: ids.plugin("acme.ci"), name: "CI" });
+	await idle(to, "failed");
+	// Another session's failure, handled after this one's.
+	const other = await session(["never"], true);
+	await send(other);
+	const [got] = await carls(1);
+	assert.equal(got?.path, `/at/w/${other}?from=pi.coding.app`);
+	await new Promise((done) => setTimeout(done, 500));
+	assert.equal(push.arrived.length, 2, "Ann's and Carl's");
+});
+
 it("leaves out who has the session open in front, not who has it open behind", async () => {
 	const to = await session(["One", "Two"]);
 	const page = await t.client(ann, context);
@@ -266,11 +279,11 @@ it("follows a person's switch and their muted sessions", async () => {
 	}
 });
 
-/** Waits until nothing runs in `session`. */
-async function idle(session: SessionId): Promise<void> {
+/** Waits until nothing runs in `session`, its last run ended as `state`. */
+async function idle(session: SessionId, state: "none" | "failed" = "none"): Promise<void> {
 	for (;;) {
 		const [facts] = await asServer(async (ctx) => (await ctx.get(Things, {})).factsOf({ rows: [session] }, ctx));
-		if (facts?.attention === "none") return;
+		if (facts?.attention === state) return;
 		await new Promise((done) => setTimeout(done, 20));
 	}
 }

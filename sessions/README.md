@@ -10,7 +10,7 @@ Tells your phone about your sessions, through [Phone notifications](../push/READ
 
 Each session has one notification; a newer one replaces it. "Needs you" stays when the run then ends, while
 nobody has answered. Nothing comes for a run you stopped, for a subagent's own runs, for one a plugin started by itself (a timer, a
-webhook), or while you have the session open in the window in front, on any of your devices.
+webhook), also when it failed, or while you have the session open in the window in front, on any of your devices.
 
 **Who gets it:** each person who may open the session, on the devices that are theirs. A device is the person's who last
 opened Pi Roam on it.
