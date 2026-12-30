@@ -1,5 +1,5 @@
 // What the plugin's server, page and worker share: a person's choices, that a page is in front, and a session's asks.
-import { arr, bool, method, obj, PersonId, Server, SessionId, str } from "@earendil-works/pi-roam/v1";
+import { arr, bool, method, obj, PersonId, Server, Session, SessionId, str } from "@earendil-works/pi-roam/v1";
 import { noticesPlugin } from "./plugin.ts";
 
 /** The signed-in person's choices: notifications on or off, and the sessions they muted. */
@@ -30,4 +30,13 @@ export const SessionAsks = noticesPlugin.remote("asks", {
 	admission: obj({}),
 	state: {},
 	methods: { asked: method(obj({ request: str(), type: str() })) },
+});
+
+/** On session `session`'s worker, for the server alone: who started the main conversation's run that failed. */
+export const FailedRun = noticesPlugin.remote("failed-run", {
+	version: 1,
+	params: { session: SessionId },
+	hostAddress: ({ session }) => Session({ session }),
+	admission: obj({}),
+	methods: { byPlugin: method(obj({}), obj({ byPlugin: bool() })) },
 });
