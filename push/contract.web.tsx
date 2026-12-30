@@ -4,11 +4,13 @@ import { Button, Stack, Text } from "@earendil-works/elanor-react";
 import { idOf, PI_WORKSPACE } from "@earendil-works/pi-roam/v1";
 import { ErrorLine, useAction, useMessages, useThing, useThings } from "@earendil-works/pi-roam/v1/web";
 import { useEffect, useState } from "react";
-import { PushKind } from "./contract.ts";
-import { askPermission, pushSupport, subscribeDevice, thisDevice, unsubscribeDevice } from "./device.ts";
+import { PushKind, TEST_TAG } from "./contract.ts";
+import { askPermission, pushSupport, shownAfter, subscribeDevice, thisDevice, unsubscribeDevice } from "./device.ts";
 import { messages } from "./messages.ts";
 
 const READ = ["devices"] as const;
+/** The first push after a browser starts can take several seconds. */
+const SHOWN_MS = 20_000;
 
 /**
  * Turns notifications on or off for this device and sends a test. `when` limits it to a device they are off for (an
@@ -71,8 +73,15 @@ export function DeviceNotifications({ when = "always" }: { readonly when?: "alwa
 		});
 	};
 	const test = async (id: string) => {
-		const result = await action.run((ctx) => edit.test({ id }, ctx));
-		if (result.kind === "done") setNote(t(result.value ? "testSent" : "testNotSent"));
+		setNote(undefined);
+		let sent: boolean | undefined;
+		const shown = await shownAfter(TEST_TAG, SHOWN_MS, async () => {
+			const result = await action.run((ctx) => edit.test({ id }, ctx));
+			if (result.kind === "done") sent = result.value;
+			if (sent) setNote(t("testSent"));
+			return sent === true;
+		});
+		if (sent !== undefined) setNote(t(shown ? "testShown" : sent ? "testNotShown" : "testNotSent"));
 	};
 	return (
 		<Stack gap="small">

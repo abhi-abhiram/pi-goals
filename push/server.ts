@@ -11,7 +11,7 @@ import {
 import { Http, type HttpRoute, thingServer } from "@earendil-works/pi-roam/v1/server";
 import { ART } from "./art.ts";
 import { PushSender } from "./contract.server.ts";
-import { PushKind } from "./contract.ts";
+import { PushKind, TEST_TAG } from "./contract.ts";
 import { MyDevices, WORKER_PATH } from "./own.ts";
 import { pushPlugin } from "./plugin.ts";
 import { PushStore, serveStore } from "./store.ts";
@@ -95,7 +95,7 @@ export default defineFacet((host) => {
 						body: "Notifications work on this device.",
 						picture: "morning",
 						path: "/",
-						tag: "push-test",
+						tag: TEST_TAG,
 					} as const;
 					return (await store.deliver({ message, only: [id] }, ctx)).sent === 1;
 				},

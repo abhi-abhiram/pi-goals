@@ -1,5 +1,5 @@
 // This browser's push subscription: reading it, making it, dropping it. Page code only.
-import { WORKER_PATH, WORKER_SCOPE } from "./own.ts";
+import { SHOWN_CHANNEL, WORKER_PATH, WORKER_SCOPE } from "./own.ts";
 
 export type PushSupport = "supported" | "blocked" | "unsupported";
 
@@ -55,6 +55,22 @@ function described(made: PushSubscription) {
 
 export async function unsubscribeDevice(): Promise<void> {
 	await (await subscription())?.unsubscribe();
+}
+
+/** Runs `send`; when it sent, whether this browser took a notification tagged `tag` to show within `ms`. */
+export async function shownAfter(tag: string, ms: number, send: () => Promise<boolean>): Promise<boolean> {
+	const channel = new BroadcastChannel(SHOWN_CHANNEL);
+	try {
+		const { promise, resolve } = Promise.withResolvers<boolean>();
+		channel.onmessage = ({ data }) => {
+			if (data === tag) resolve(true);
+		};
+		if (!(await send())) return false;
+		setTimeout(resolve, ms, false);
+		return await promise;
+	} finally {
+		channel.close();
+	}
 }
 
 /** Resolves once the registration's worker is active, which subscribing needs. */

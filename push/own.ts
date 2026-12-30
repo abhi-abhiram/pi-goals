@@ -7,6 +7,9 @@ import { pushPlugin } from "./plugin.ts";
 export const WORKER_PATH = pushPlugin.route("sw.js");
 export const WORKER_SCOPE = WORKER_PATH.slice(0, WORKER_PATH.lastIndexOf("/") + 1);
 
+/** The `BroadcastChannel` on which the worker names, by its tag, each notification the browser took to show. */
+export const SHOWN_CHANNEL = pushPlugin.id("shown");
+
 /** The signed-in person's devices, by id; `claim` makes the browser it is called from theirs, if it is on. */
 export const MyDevices = pushPlugin.remote("my-devices", {
 	version: 1,
